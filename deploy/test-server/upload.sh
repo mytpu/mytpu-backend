@@ -73,7 +73,7 @@ if [ "$FILES_ONLY" = false ]; then
     echo "==> Перенос архива образов в $REMOTE_DIR/mytpu-images.tar.gz..."
     scp "$ARCHIVE" "$ARCHIVE.sha256" "$SERVER:$REMOTE_DIR/"
     ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$SERVER" \
-        "cd $(printf '%q' "$REMOTE_DIR") && timeout 600 sha256sum -- mytpu-images.tar.gz | cmp -s - mytpu-images.tar.gz.sha256"
+        "cd $(printf '%q' "$REMOTE_DIR") && timeout 600 bash -o pipefail -c 'sha256sum -- mytpu-images.tar.gz | cmp -s - mytpu-images.tar.gz.sha256'"
     echo "==> Контрольная сумма архива на сервере совпала."
 fi
 
