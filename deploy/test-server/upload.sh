@@ -66,10 +66,14 @@ if [ "$FILES_ONLY" = false ]; then
         echo "Ошибка: нет $ARCHIVE.sha256. Пересоберите архив: bash deploy/test-server/pack.sh --skip-build" >&2
         exit 1
     fi
-    (cd "$PACK_DIR" && sha256sum -c --quiet mytpu-images.tar.gz.sha256)
+    if ! (cd "$PACK_DIR" && sha256sum -- mytpu-images.tar.gz | cmp -s - mytpu-images.tar.gz.sha256); then
+        echo "Ошибка: контрольная сумма $ARCHIVE не совпала — архив не отправлен." >&2
+        exit 1
+    fi
     echo "==> Перенос архива образов в $REMOTE_DIR/mytpu-images.tar.gz..."
     scp "$ARCHIVE" "$ARCHIVE.sha256" "$SERVER:$REMOTE_DIR/"
-    ssh "$SERVER" "cd $REMOTE_DIR && sha256sum -c --quiet mytpu-images.tar.gz.sha256"
+    ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$SERVER" \
+        "cd $(printf '%q' "$REMOTE_DIR") && timeout 600 sha256sum -- mytpu-images.tar.gz | cmp -s - mytpu-images.tar.gz.sha256"
     echo "==> Контрольная сумма архива на сервере совпала."
 fi
 

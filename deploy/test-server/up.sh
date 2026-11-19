@@ -31,7 +31,7 @@ if [ -f "$ARCHIVE" ]; then
             echo "Ошибка: нет $ARCHIVE.sha256 — перенесите архив заново (pack.sh, затем upload.sh --images-only)." >&2
             exit 1
         fi
-        if ! (cd "$(dirname "$ARCHIVE")" && sha256sum -c --quiet "$(basename "$ARCHIVE").sha256"); then
+        if ! (cd "$(dirname "$ARCHIVE")" && sha256sum -- mytpu-images.tar.gz | cmp -s - mytpu-images.tar.gz.sha256); then
             echo "Ошибка: контрольная сумма $ARCHIVE не совпала — архив не загружен." >&2
             exit 1
         fi
