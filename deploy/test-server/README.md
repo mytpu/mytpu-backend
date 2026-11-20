@@ -127,7 +127,25 @@ cp deploy/test-server/server.env.example deploy/test-server/server.env
 
 ### Сборка и упаковка образов
 
-Запуск из Git Bash на Windows в корне проекта:
+**Готовый пакет из CI.** В GitHub Actions запустите вручную `ci-build` для ветки `main`. После успешного
+прогона скачайте артефакт `mytpu-stand-<SHA>-<run>-<attempt>` и распакуйте его на ПК Политеха. Артефакт
+хранится 14 дней. В Git Bash из распакованного каталога выполните:
+
+```bash
+set -o pipefail
+source_sha=$(sed -n 's/^# commit=//p' release-manifest.txt)
+[[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] &&
+  sha256sum -b -- mytpu-images.tar.gz "mytpu-source-${source_sha}.tar.gz" |
+    cmp - <(grep -v '^#' release-manifest.txt) &&
+  tar -xzf "mytpu-source-${source_sha}.tar.gz"
+```
+
+Сверьте SHA в манифесте с именем артефакта. В распакованном каталоге `mytpu` настройте местный
+`deploy/test-server/server.env` по примеру. Укажите в `PACK_DIR` абсолютный путь к каталогу с артефактом.
+Для первого обновления выполните обычный `upload.sh` без `--images-only`: старый Compose может не знать
+нового порта консоли и тега pgvector. После загрузки следуйте разделу «Запуск сервисов на сервере».
+
+**Локальная сборка.** Запуск из Git Bash на Windows в корне проекта:
 ```bash
 # Полная сборка jar и образов с сохранением архива:
 bash deploy/test-server/pack.sh
