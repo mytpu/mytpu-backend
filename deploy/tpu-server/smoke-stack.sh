@@ -74,23 +74,35 @@ head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$CONFIG/secrets
 chmod 700 "$CONFIG/secrets"
 chmod 644 "$CONFIG/secrets"/*
 
-# В CI используются собственный CA и разные сертификаты для gateway и identity.
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=mytpu-smoke-ca \
-    -keyout "$WORK/ca.key" -out "$WORK/gateway-ca/ca.pem" >/dev/null 2>&1
+# Доверие в смоуке ограничено отдельным тестовым CA, системное хранилище раннера не используется.
+tls_setup() {
+    local description="$1"
+    shift
+    if ! "$@" >"$WORK/tls-setup.log" 2>&1; then
+        echo "smoke-stack: $description" >&2
+        cat "$WORK/tls-setup.log" >&2
+        exit 1
+    fi
+}
+
+tls_setup "не удалось выпустить тестовый CA" openssl req -x509 -newkey rsa:2048 -nodes \
+    -days 1 -subj /CN=mytpu-smoke-ca -keyout "$WORK/ca.key" -out "$WORK/gateway-ca/ca.pem"
 issue_tls() {
     local service="$1" name="$2" dir="$CONFIG/$1-tls"
     printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$name" > "$WORK/$service.ext"
-    openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$name" \
-        -keyout "$dir/privkey.pem" -out "$WORK/$service.csr" >/dev/null 2>&1
-    openssl x509 -req -in "$WORK/$service.csr" -CA "$WORK/gateway-ca/ca.pem" -CAkey "$WORK/ca.key" \
-        -CAcreateserial -days 1 -extfile "$WORK/$service.ext" -out "$dir/fullchain.pem" >/dev/null 2>&1
+    tls_setup "не удалось создать запрос сертификата $service" openssl req -new -newkey rsa:2048 \
+        -nodes -subj "/CN=$name" -keyout "$dir/privkey.pem" -out "$WORK/$service.csr"
+    tls_setup "не удалось подписать сертификат $service" openssl x509 -req -in "$WORK/$service.csr" \
+        -CA "$WORK/gateway-ca/ca.pem" -CAkey "$WORK/ca.key" -CAcreateserial -days 1 \
+        -extfile "$WORK/$service.ext" -out "$dir/fullchain.pem"
     chmod 644 "$dir/privkey.pem"
 }
 issue_tls gateway gateway-core
 issue_tls identity identity
-cp "${JAVA_HOME:?нужен JAVA_HOME}/lib/security/cacerts" "$WORK/gateway-ca/truststore.jks"
-keytool -importcert -noprompt -storepass changeit -alias mytpu-smoke-ca \
-    -keystore "$WORK/gateway-ca/truststore.jks" -file "$WORK/gateway-ca/ca.pem" >/dev/null 2>&1
+tls_setup "не удалось импортировать CA в хранилище помощника" keytool -importcert -noprompt \
+    -storetype JKS -storepass changeit -alias mytpu-smoke-ca \
+    -keystore "$WORK/gateway-ca/truststore.jks" -file "$WORK/gateway-ca/ca.pem"
+echo "ok: подготовлены тестовый CA и сертификаты gateway/identity"
 
 cat > "$CONFIG/server.env" <<EOF
 MYTPU_HOST=mytpu.test
