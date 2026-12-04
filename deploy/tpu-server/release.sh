@@ -99,6 +99,10 @@ verify_release_manifest() { # verify_release_manifest <тег> <каталог> 
     IMG_GATEWAY="$(json_field "$dir/release.json" images.gateway)"
     IMG_RAG="$(json_field "$dir/release.json" images.rag)"
     IMG_ASSISTANT="$(json_field "$dir/release.json" images.assistant)"
+    IMG_IDENTITY="$(json_field "$dir/release.json" images.identity 2>/dev/null || true)"
+    if [ -n "$IMG_IDENTITY" ]; then
+        verify_digest_ref identity "$IMG_IDENTITY" || return 1
+    fi
     verify_digest_ref gateway "$IMG_GATEWAY" || return 1
     verify_digest_ref rag "$IMG_RAG" || return 1
     verify_digest_ref assistant "$IMG_ASSISTANT" || return 1
@@ -110,7 +114,7 @@ verify_release_manifest() { # verify_release_manifest <тег> <каталог> 
     [ -n "$sums_console" ] || { echo "release: в SHA256SUMS нет console.tar.gz" >&2; return 1; }
     [ "$sums_console" = "$console_sum" ] \
         || { echo "release: хеш статики в манифесте не совпадает с SHA256SUMS" >&2; return 1; }
-    export IMG_GATEWAY IMG_RAG IMG_ASSISTANT
+    export IMG_GATEWAY IMG_RAG IMG_ASSISTANT IMG_IDENTITY
 }
 
 # Каталог релиза: compose, шаблон Caddy, init БД и распакованная статика консоли

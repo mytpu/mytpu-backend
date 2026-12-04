@@ -29,20 +29,22 @@ done
     || { echo "smoke-stack: --model-dir — каталог с моделью и токенизатором" >&2; exit 2; }
 MODEL_DIR="$(cd "$MODEL_DIR" && pwd)"
 command -v "$CADDY" >/dev/null || { echo "smoke-stack: нет caddy ($CADDY)" >&2; exit 2; }
-for ref in "${GATEWAY_IMAGE:-}" "${RAG_IMAGE:-}" "${ASSISTANT_IMAGE:-}"; do
-    case "$ref" in *@sha256:*|*:*) ;; *) echo "smoke-stack: задайте GATEWAY_IMAGE, RAG_IMAGE и ASSISTANT_IMAGE" >&2; exit 2 ;; esac
+for ref in "${GATEWAY_IMAGE:-}" "${RAG_IMAGE:-}" "${ASSISTANT_IMAGE:-}" "${IDENTITY_IMAGE:-}"; do
+    case "$ref" in *@sha256:*|*:*) ;; *) echo "smoke-stack: задайте GATEWAY_IMAGE, RAG_IMAGE, ASSISTANT_IMAGE и IDENTITY_IMAGE" >&2; exit 2 ;; esac
 done
 
 WORK="$(mktemp -d)"
 CONFIG="$WORK/config"
-mkdir -p "$CONFIG/secrets" "$CONFIG/postgres-init" "$WORK/console"
+mkdir -p "$CONFIG/secrets" "$CONFIG/postgres-init" "$WORK/console" \
+    "$CONFIG/gateway-tls" "$CONFIG/identity-tls" "$WORK/gateway-ca" "$WORK/web"
+printf '<!doctype html><title>My TPU smoke</title>\n' > "$WORK/web/index.html"
 cp -a "$CONSOLE_DIR/." "$WORK/console/"
 # Скрипт инициализации БД в compose монтируется из MYTPU_CONFIG_DIR/postgres-init
 cp "$RELEASE/postgres/init/01-databases.sh" "$CONFIG/postgres-init/" 2>/dev/null \
     || cp "$HERE/../postgres/init/01-databases.sh" "$CONFIG/postgres-init/"
 
 cleanup() {
-    docker compose -p "$PROJECT" -f "$RELEASE/compose.yml" --env-file "$CONFIG/compose.env" down -v \
+    docker compose --profile identity -p "$PROJECT" -f "$RELEASE/compose.yml" --env-file "$CONFIG/compose.env" down -v \
         >/dev/null 2>&1 || true
     if [ -n "${CADDY_PID:-}" ]; then kill "$CADDY_PID" 2>/dev/null || true; fi
     rm -rf "$WORK"
@@ -63,7 +65,7 @@ fi
 
 # Тестовые секреты: значения случайные, в стенд не попадают
 for name in pg_superuser_password gateway_db_password rag_db_password assistant_db_password \
-            rag_internal_key gateway_audit_key connector_vault_key rag_admin_key ml_api_key; do
+            rag_internal_key gateway_audit_key connector_vault_key rag_admin_key ml_api_key tpu_oauth_client_secret; do
     head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$CONFIG/secrets/$name"
 done
 : > "$CONFIG/secrets/assistant_gateway_key"   # без ключа chat.service инструменты помощника выключены
@@ -71,6 +73,24 @@ head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$CONFIG/secrets
 : > "$CONFIG/secrets/key_alert_webhook"       # оповещения выключены
 chmod 700 "$CONFIG/secrets"
 chmod 644 "$CONFIG/secrets"/*
+
+# В CI используются собственный CA и разные сертификаты для gateway и identity.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=mytpu-smoke-ca \
+    -keyout "$WORK/ca.key" -out "$WORK/gateway-ca/ca.pem" >/dev/null 2>&1
+issue_tls() {
+    local service="$1" name="$2" dir="$CONFIG/$1-tls"
+    printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$name" > "$WORK/$service.ext"
+    openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$name" \
+        -keyout "$dir/privkey.pem" -out "$WORK/$service.csr" >/dev/null 2>&1
+    openssl x509 -req -in "$WORK/$service.csr" -CA "$WORK/gateway-ca/ca.pem" -CAkey "$WORK/ca.key" \
+        -CAcreateserial -days 1 -extfile "$WORK/$service.ext" -out "$dir/fullchain.pem" >/dev/null 2>&1
+    chmod 644 "$dir/privkey.pem"
+}
+issue_tls gateway gateway-core
+issue_tls identity identity
+cp "${JAVA_HOME:?нужен JAVA_HOME}/lib/security/cacerts" "$WORK/gateway-ca/truststore.jks"
+keytool -importcert -noprompt -storepass changeit -alias mytpu-smoke-ca \
+    -keystore "$WORK/gateway-ca/truststore.jks" -file "$WORK/gateway-ca/ca.pem" >/dev/null 2>&1
 
 cat > "$CONFIG/server.env" <<EOF
 MYTPU_HOST=mytpu.test
@@ -92,19 +112,33 @@ GEO_DB_HOST_DIR=$WORK/console
 RAG_DATASET_HOST_DIR=$WORK/console
 ML_BASE_URL=http://127.0.0.1:9/v1
 KEY_GEO_ENABLED=false
+IDENTITY_APPLICATION_ID=cli_smoke
+IDENTITY_MOBILE_RETURN=https://android.mytpu.test/auth/return
+TPU_OAUTH_CLIENT_ID=mytpu-smoke
 EOF
 # compose.env: параметры сервера + ссылки на образы (как это делает mytpu-update.sh)
 {
     cat "$CONFIG/server.env"
-    printf 'GATEWAY_IMAGE=%s\nRAG_IMAGE=%s\nASSISTANT_IMAGE=%s\n' "$GATEWAY_IMAGE" "$RAG_IMAGE" "$ASSISTANT_IMAGE"
+    printf 'GATEWAY_IMAGE=%s\nRAG_IMAGE=%s\nASSISTANT_IMAGE=%s\nIDENTITY_IMAGE=%s\n' \
+        "$GATEWAY_IMAGE" "$RAG_IMAGE" "$ASSISTANT_IMAGE" "$IDENTITY_IMAGE"
+    printf 'DEPLOY_CA_DIR="%s"\n' "$WORK/gateway-ca"
+    cat <<'EOF'
+DEPLOY_GATEWAY_TLS=true
+DEPLOY_IDENTITY=true
+DEPLOY_ASSISTANT_GATEWAY_URL=https://gateway-core:8080
+DEPLOY_ASSISTANT_IDENTITY_URL=https://identity:8084
+DEPLOY_ASSISTANT_SESSION_ORIGIN=https://mytpu.test
+DEPLOY_TRUSTSTORE_OPTIONS="-Djavax.net.ssl.trustStore=/run/gateway-ca/truststore.jks -Djavax.net.ssl.trustStorePassword=changeit"
+EOF
 } > "$CONFIG/compose.env"
 
+CONFIG_DIR="$CONFIG"
 COMPOSE_FILE="$RELEASE/compose.yml"
 COMPOSE_ENV="$CONFIG/compose.env"
 # shellcheck source=/dev/null
 . "$HERE/checks.sh"
 
-echo "== поднимаю postgres, rag, gateway и assistant"
+echo "== поднимаю postgres, rag, gateway, assistant и identity"
 compose config --quiet
 compose up -d postgres rag
 wait_until 60 2 postgres_health || { echo "smoke-stack: postgres не поднялся" >&2; exit 1; }
@@ -114,9 +148,17 @@ if ! wait_until 90 2 rag_health; then
     compose logs --no-color --tail 120 rag postgres >&2 || true
     exit 1
 fi
-compose up -d --no-deps gateway assistant
+compose up -d --no-deps gateway assistant identity
 wait_until 60 2 gateway_health || { echo "smoke-stack: gateway не стал healthy" >&2; exit 1; }
 wait_until 60 2 assistant_health || { echo "smoke-stack: assistant не стал healthy" >&2; exit 1; }
+wait_until 60 2 identity_health || { echo "smoke-stack: identity не ответил по TLS" >&2; exit 1; }
+if curl -fsS --noproxy '*' --max-time 5 http://127.0.0.1:8081/actuator/health >/dev/null 2>&1; then
+    echo "smoke-stack: gateway принял plaintext" >&2; exit 1
+fi
+if curl -fsS --noproxy '*' --max-time 5 --resolve gateway-core:8081:127.0.0.1 \
+    https://gateway-core:8081/actuator/health >/dev/null 2>&1; then
+    echo "smoke-stack: сертификат CI оказался доверенным через системный CA" >&2; exit 1
+fi
 
 # Секреты контейнерам читают их собственные пользователи: postgres и uid 10001 у Spring-сервисов
 compose exec -T rag cat /run/secrets/rag_db_password >/dev/null \
@@ -130,7 +172,7 @@ if grep -q 'github_token' "$RELEASE/compose.yml"; then
 fi
 
 echo "== конфиг маршрутов"
-bash "$HERE/render-caddyfile.sh" "$CONFIG/server.env" "$RELEASE/Caddyfile" > "$WORK/Caddyfile"
+bash "$HERE/render-caddyfile.sh" "$CONFIG/server.env" "$RELEASE/Caddyfile" true true "$WORK/gateway-ca" "$WORK/web" > "$WORK/Caddyfile"
 # Как на сервере: файл маршрутов подключается к основному конфигу; admin off — чтобы Caddy смоука
 # не спорил за административный порт с другими прогонами на той же машине
 printf '{\n\tadmin off\n}\nimport Caddyfile\n' > "$WORK/run.caddy"
@@ -150,6 +192,12 @@ CONSOLE_ALLOWED_NETWORKS="127.0.0.1/32"
 BASE_URL="http://$MYTPU_LISTEN"
 export MYTPU_TLS MYTPU_LISTEN MYTPU_HOST CONSOLE_ALLOWED_NETWORKS BASE_URL
 check_routes || { echo "smoke-stack: маршруты не в порядке" >&2; exit 1; }
+
+# Корректный по формату, но неизвестный Bearer доходит через JVM assistant до identity по TLS.
+session_response="$(http_body "$BASE_URL/api/ai/chat" -H 'Content-Type: application/json' \
+    -H "Authorization: Bearer $(printf '%043d' 1)" --data '{"message":"Проверка сессии"}')"
+[[ "$session_response" == *session_required* ]] \
+    || { echo "smoke-stack: assistant не получил отказ identity по TLS" >&2; exit 1; }
 
 # Консоль отправляет multipart и получает 202 с идентификаторами источника и задания.
 issue_console_key() {

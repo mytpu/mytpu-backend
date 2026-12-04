@@ -32,7 +32,8 @@
 		request_body {
 			max_size 2MB
 		}
-		reverse_proxy 127.0.0.1:8081 {
+		reverse_proxy {{GATEWAY_UPSTREAM}} {
+{{GATEWAY_TRANSPORT}}
 			flush_interval -1
 {{XFF_LINE}}
 		}
@@ -40,7 +41,8 @@
 
 	# Проверка работоспособности gateway
 	handle /actuator/health {
-		reverse_proxy 127.0.0.1:8081 {
+		reverse_proxy {{GATEWAY_UPSTREAM}} {
+{{GATEWAY_TRANSPORT}}
 {{XFF_LINE}}
 		}
 	}
@@ -56,10 +58,17 @@
 		}
 	}
 
+{{IDENTITY_SECTION}}
+
 {{CONSOLE_SECTION}}
 	# Всё прочее (корень, /admin, /internal/**, /actuator/*) не проксируется
 	handle {
 		respond 404
+	}
+
+	# Ошибки транспорта получают короткий ответ без деталей исходного запроса.
+	handle_errors {
+		respond "{err.status_code} {err.status_text}"
 	}
 
 	# Ключ клиента чата в журнал Caddy не попадает (Authorization и Cookie Caddy скрывает сам)
@@ -69,6 +78,16 @@
 			wrap console
 			fields {
 				request>headers>X-Assistant-Key delete
+				request>headers>X-Mytpu-Session delete
+				request>headers>Referer delete
+				resp_headers>Location delete
+				request>uri query {
+					delete code
+					delete state
+					delete attempt
+					delete challenge
+					delete error_description
+				}
 			}
 		}
 	}

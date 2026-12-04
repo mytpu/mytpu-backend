@@ -17,7 +17,8 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.json.JsonMapper;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "identity.application-id=cli_demo")
 @ActiveProfiles("mock")
 class AuthFlowTest {
     private static final String ORIGIN = "http://localhost:5173";
@@ -52,6 +53,11 @@ class AuthFlowTest {
         assertThat(location(completed)).isEqualTo(ORIGIN + "/");
         assertThat(JSON.readTree(get(AUTH + "/me", Map.of("Cookie", session)).body()).path("id").asText())
                 .isEqualTo("demo-student");
+
+        var verified = get(AUTH + "/session", Map.of("Cookie", session, "X-Application-Id", "other-app"));
+        assertThat(verified.statusCode()).isEqualTo(200);
+        assertThat(JSON.readTree(verified.body()).path("applicationId").asText()).isEqualTo("cli_demo");
+        assertThat(verified.headers().firstValue("Cache-Control")).contains("no-store");
 
         assertThat(post(AUTH + "/logout", Map.of("Cookie", session), "").statusCode()).isEqualTo(403);
         assertThat(post(AUTH + "/logout", Map.of("Origin", ORIGIN, "Cookie", session), "").statusCode())

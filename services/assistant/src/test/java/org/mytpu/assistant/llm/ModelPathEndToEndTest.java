@@ -23,6 +23,7 @@ import org.mytpu.assistant.services.ChatService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -33,12 +34,13 @@ import org.springframework.test.context.DynamicPropertySource;
  * повторная попытка, потом уточняющий вопрос», «сбой модели — шаблон», «прямой путь не зовёт ml-server».
  */
 @SpringBootTest(properties = {
-        "spring.ai.openai.api-key=test-key",
+        "ML_API_KEY=test-key",
         "spring.ai.openai.chat.options.model=test-model",
         "spring.ai.openai.max-retries=0",
         "spring.ai.openai.chat.max-retries=0",
         "mytpu.assistant.model-timeout=5s",
         "mytpu.assistant.gateway-key=test-gateway-key"})
+@ActiveProfiles("demo-chat")
 class ModelPathEndToEndTest {
 
     private static final String DOC_URL = "https://tpu.ru/students/spravki";
@@ -175,6 +177,10 @@ class ModelPathEndToEndTest {
     private static void model(HttpExchange exchange) throws IOException {
         MODEL_CALLS.incrementAndGet();
         String request = read(exchange.getRequestBody());
+        if (!"Bearer test-key".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+            send(exchange, 401, "{\"error\":{\"message\":\"missing credentials\"}}");
+            return;
+        }
         if (MODEL_STATUS.get() != 200) {
             send(exchange, MODEL_STATUS.get(), "{\"error\":{\"message\":\"down\"}}");
             return;

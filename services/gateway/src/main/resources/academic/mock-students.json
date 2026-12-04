@@ -1,0 +1,22 @@
+{
+  "demo-student": {
+    "schedule": [
+      {"dayOfWeek": "MONDAY", "start": "08:30", "end": "10:05", "subject": "Математический анализ", "room": "101"}
+    ],
+    "attendance": [
+      {"date": "2026-11-30", "subject": "Математический анализ", "status": "present"}
+    ],
+    "grades": [
+      {"subject": "Математический анализ", "score": 86, "maxScore": 100}
+    ]
+  },
+  "demo-student-2": {
+    "schedule": [
+      {"dayOfWeek": "TUESDAY", "start": "10:25", "end": "12:00", "subject": "Инженерная графика", "room": "205"}
+    ],
+    "attendance": [],
+    "grades": [
+      {"subject": "Инженерная графика", "score": 72, "maxScore": 100}
+    ]
+  }
+}

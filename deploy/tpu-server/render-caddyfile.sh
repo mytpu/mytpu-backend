@@ -58,6 +58,63 @@ case "$tls_mode" in
         ;;
 esac
 
+gateway_tls="${3:-false}"
+identity_enabled="${4:-false}"
+gateway_upstream="127.0.0.1:8081"
+gateway_transport=""
+identity_section=""
+if [ "$gateway_tls" = true ]; then
+    ca_file="${5:-/var/lib/mytpu/gateway-ca}/ca.pem"
+    [[ "$ca_file" =~ ^/[A-Za-z0-9_./-]+$ && -r "$ca_file" ]] || die "недоступен CA для внутренних HTTPS-соединений"
+    gateway_upstream="https://127.0.0.1:8081"
+    gateway_transport=$(cat <<EOF
+            transport http {
+                tls_server_name gateway-core
+                tls_trust_pool file "$ca_file"
+            }
+EOF
+)
+fi
+if [ "$identity_enabled" = true ]; then
+    [ "$gateway_tls" = true ] || die "identity требует TLS шлюза"
+    web_root="${6:-}"
+    [[ "$web_root" =~ ^/[A-Za-z0-9_./-]+$ && -r "$web_root/index.html" ]] || die "для identity нужна сборка веб-клиента"
+    identity_section=$(cat <<EOF
+    # Вход клиентов. Служебная проверка сессии и мок не публикуются.
+    @identity_public path /api/auth/start /api/auth/callback /api/auth/me /api/auth/logout /api/auth/mobile/start /api/auth/mobile/exchange /api/auth/mobile/logout
+    handle @identity_public {
+        header {
+            Referrer-Policy no-referrer
+            Cache-Control no-store
+        }
+        request_body {
+            max_size 4KB
+        }
+        reverse_proxy https://127.0.0.1:8084 {
+            transport http {
+                tls_server_name identity
+                tls_trust_pool file "$ca_file"
+            }
+        }
+    }
+
+    @web_pages path / /assistant /schedule /services /profile /auth/return
+    handle @web_pages {
+        root * "$web_root"
+        rewrite * /index.html
+        header Cache-Control "no-cache"
+        file_server
+    }
+
+    @web_files path /assets/* /favicon.svg /.well-known/assetlinks.json
+    handle @web_files {
+        root * "$web_root"
+        file_server
+    }
+EOF
+)
+fi
+
 # Сети, которым открыта консоль. Пусто — консоль и её API закрыты ответом 404.
 networks="${CONSOLE_ALLOWED_NETWORKS:-}"
 if [ -n "$networks" ]; then
@@ -121,16 +178,22 @@ EOF
 fi
 
 section_file="$(mktemp)"
-trap 'rm -f "$section_file"' EXIT
+identity_file="$(mktemp)"
+trap 'rm -f "$section_file" "$identity_file"' EXIT
 printf '%s\n' "$console_section" > "$section_file"
+printf '%s\n' "$identity_section" > "$identity_file"
 
 out="$(awk -v site="$site" -v tls_line="$tls_line" -v root="$console_root" -v section="$section_file" \
-    -v site_options="$site_options" -v xff_line="$xff_line" '
+    -v site_options="$site_options" -v xff_line="$xff_line" \
+    -v gateway_upstream="$gateway_upstream" -v gateway_transport="$gateway_transport" -v identity="$identity_file" '
+    /^\{\{IDENTITY_SECTION\}\}/ { while ((getline line < identity) > 0) print line; close(identity); next }
+    /^\{\{GATEWAY_TRANSPORT\}\}/ { if (gateway_transport != "") print gateway_transport; next }
     /^\{\{CONSOLE_SECTION\}\}/ { while ((getline line < section) > 0) print line; close(section); next }
     /^\{\{TLS_LINE\}\}/       { if (tls_line != "") print tls_line; next }
     /^\{\{SITE_OPTIONS\}\}/   { if (site_options != "") print site_options; next }
     /^\{\{XFF_LINE\}\}/       { if (xff_line != "") print xff_line; next }
     {
+        gsub(/\{\{GATEWAY_UPSTREAM\}\}/, gateway_upstream)
         gsub(/\{\{SITE_ADDRESS\}\}/, site)
         gsub(/\{\{CONSOLE_ROOT\}\}/, root)
         print

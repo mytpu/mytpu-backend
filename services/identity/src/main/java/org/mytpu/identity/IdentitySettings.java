@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 @ConfigurationProperties("identity")
 record IdentitySettings(URI webOrigin, URI callbackOrigin, URI mobileReturn,
-                        String clientId, String clientSecret) {
+                        String clientId, String clientSecret, String applicationId) {
     static final String CALLBACK = "/api/auth/callback";
 
     URI callback() {

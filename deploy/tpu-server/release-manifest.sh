@@ -5,7 +5,7 @@
 #        --source-sha 742d583... --gateway ghcr.io/...@sha256:... --rag ... --assistant ...
 set -euo pipefail
 
-OUT="" VERSION="" SOURCE_SHA="" GW="" RAG="" AS=""
+OUT="" VERSION="" SOURCE_SHA="" GW="" RAG="" AS="" IDENTITY=""
 die() { echo "release-manifest: $*" >&2; exit 2; }
 
 while [ $# -gt 0 ]; do
@@ -16,6 +16,7 @@ while [ $# -gt 0 ]; do
         --gateway) GW="$2"; shift 2 ;;
         --rag) RAG="$2"; shift 2 ;;
         --assistant) AS="$2"; shift 2 ;;
+        --identity) IDENTITY="$2"; shift 2 ;;
         *) die "неизвестный аргумент $1" ;;
     esac
 done
@@ -26,6 +27,11 @@ done
 for ref in "$GW" "$RAG" "$AS"; do
     printf '%s' "$ref" | grep -Eq '@sha256:[0-9a-f]{64}$' || die "образ без digest: '$ref'"
 done
+
+
+if [ -n "$IDENTITY" ]; then
+    printf '%s' "$IDENTITY" | grep -Eq '@sha256:[0-9a-f]{64}$' || die "образ identity без digest"
+fi
 # В артефакте проверки скрипт лежит в postgres/init, а сервер скачивает его отдельным файлом релиза.
 if [ ! -e "$OUT/01-databases.sh" ] && [ -s "$OUT/postgres/init/01-databases.sh" ]; then
     cp "$OUT/postgres/init/01-databases.sh" "$OUT/01-databases.sh"
@@ -34,10 +40,10 @@ for name in compose.yml Caddyfile console.tar.gz 01-databases.sh; do
     [ -s "$OUT/$name" ] || die "нет файла $OUT/$name"
 done
 
-python3 - "$OUT" "$VERSION" "$SOURCE_SHA" "$GW" "$RAG" "$AS" <<'PY'
+python3 - "$OUT" "$VERSION" "$SOURCE_SHA" "$GW" "$RAG" "$AS" "$IDENTITY" <<'PY'
 import datetime, hashlib, json, os, sys
 
-out, version, source_sha, gateway, rag, assistant = sys.argv[1:7]
+out, version, source_sha, gateway, rag, assistant, identity = sys.argv[1:8]
 
 def sha256(name):
     digest = hashlib.sha256()
@@ -59,6 +65,8 @@ manifest = {
         "01-databases.sh": sha256("01-databases.sh"),
     },
 }
+if identity:
+    manifest["images"]["identity"] = identity
 with open(os.path.join(out, "release.json"), "w", encoding="utf-8") as handle:
     json.dump(manifest, handle, ensure_ascii=False, indent=2, sort_keys=True)
     handle.write("\n")
