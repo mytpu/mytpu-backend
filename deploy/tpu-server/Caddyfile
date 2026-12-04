@@ -32,8 +32,8 @@
 		request_body {
 			max_size 2MB
 		}
-		reverse_proxy {{GATEWAY_UPSTREAM}} {
-{{GATEWAY_TRANSPORT}}
+		reverse_proxy 127.0.0.1:8081 {
+			# MYTPU_GATEWAY_TRANSPORT
 			flush_interval -1
 {{XFF_LINE}}
 		}
@@ -41,8 +41,8 @@
 
 	# Проверка работоспособности gateway
 	handle /actuator/health {
-		reverse_proxy {{GATEWAY_UPSTREAM}} {
-{{GATEWAY_TRANSPORT}}
+		reverse_proxy 127.0.0.1:8081 {
+			# MYTPU_GATEWAY_TRANSPORT
 {{XFF_LINE}}
 		}
 	}
@@ -58,7 +58,7 @@
 		}
 	}
 
-{{IDENTITY_SECTION}}
+# MYTPU_IDENTITY_SECTION
 
 {{CONSOLE_SECTION}}
 	# Всё прочее (корень, /admin, /internal/**, /actuator/*) не проксируется
