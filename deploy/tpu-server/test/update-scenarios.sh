@@ -82,15 +82,22 @@ case "${1:-}" in
     image) exit 0 ;;
     compose)
         shift
+        if [ -n "${DEPLOY_GATEWAY_TLS+x}" ] || [ -n "${GATEWAY_IMAGE+x}" ]; then
+            echo "ambient release settings override --env-file" >&2
+            exit 1
+        fi
         # Строгая проверка как у настоящего docker: без существующего файла -f compose не принимается
         cfile=""
+        envfile=""
         prev_arg=""
         for arg in "$@"; do
             [ "$prev_arg" = "-f" ] && cfile="$arg"
+            [ "$prev_arg" = "--env-file" ] && envfile="$arg"
             prev_arg="$arg"
         done
         init="no"
-        [ -f "${MYTPU_CONFIG_DIR:?}/postgres-init/01-databases.sh" ] && init="yes"
+        config_dir="$(sed -n 's/^MYTPU_CONFIG_DIR=//p' "$envfile" | tail -n 1)"
+        [ -f "$config_dir/postgres-init/01-databases.sh" ] && init="yes"
         case " $* " in
             *" config "*)
                 [ -n "$cfile" ] && [ -f "$cfile" ] || { echo "no configuration file provided: $cfile" >&2; exit 1; }
@@ -101,6 +108,7 @@ case "${1:-}" in
                 echo "compose up file=$cfile init=$init" >> "$STUB_DIR/commands.log"
                 # Ошибка запуска нового релиза
                 if [ -f "$STUB_DIR/fail-up" ]; then echo "container failed" >&2; exit 1; fi
+                cp "$envfile" "$STUB_DIR/../.http-compose.env"
                 exit 0 ;;
             *" exec "*)
                 # rag_health спрашивает actuator изнутри контейнера — отвечаем как живой сервис
@@ -120,7 +128,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         -o) out="$2"; shift 2 ;;
         -w) write_out="$2"; shift 2 ;;
-        --config|-H|--max-time|-m|--data|--data-binary|--resolve) shift 2 ;;
+        --config|-H|--max-time|-m|--data|--data-binary|--resolve|--cacert|--noproxy) shift 2 ;;
         -*) shift ;;
         *) url="$1"; shift ;;
     esac
@@ -158,6 +166,19 @@ if [ -f "$STUB_DIR/routes" ]; then
     esac
 fi
 case "$url" in
+    *"/api/auth/me") code=401; body='{"error":"unauthorized"}' ;;
+    *"/api/auth/start")
+        if grep -q '^DEPLOY_IDENTITY=true$' "$STUB_DIR/../.http-compose.env" 2>/dev/null; then
+            code=303; body=""
+        else
+            code=404; body="not found"
+        fi ;;
+    *":8443/"|*"/schedule")
+        if grep -q '^DEPLOY_IDENTITY=true$' "$STUB_DIR/../.http-compose.env" 2>/dev/null; then
+            code=200; body="<html>fixture</html>"
+        else
+            code=404; body="not found"
+        fi ;;
     *"/actuator/health")
         if [ "$health" = fail ]; then code=503; body='{"status":"DOWN"}'; else code=200; body='{"status":"UP"}'; fi ;;
     *"/mcp/..;/admin/api/keys") code=400; body="bad request" ;;
@@ -227,6 +248,8 @@ run_update() { # run_update [аргументы] → код возврата в 
         export MYTPU_CADDY_FILE="$ROOT/caddy/mytpu.caddy"
         export MYTPU_MAIN_CADDYFILE="$ROOT/caddy/Caddyfile"
         export MYTPU_CADDY_RELOAD="true"
+        export DEPLOY_GATEWAY_TLS=false
+        export GATEWAY_IMAGE=ambient-test
         bash "$TPU/mytpu-update.sh" "$@"
     ) > "$ROOT/update.log" 2>&1 || rc=$?
     UPDATE_RC=$rc
@@ -254,8 +277,12 @@ make_release() { # make_release <тег> <образ-суффикс> [порти
     local gw="ghcr.io/mytpu/mytpu-backend/gateway@sha256:$(printf '%064d' 1)"
     local rag="ghcr.io/mytpu/mytpu-backend/rag@sha256:$(printf '%064d' 2)"
     local asst="ghcr.io/mytpu/mytpu-backend/assistant@sha256:$(printf '%064d' 3)"
+    local identity_opts=()
+    if [ "$broken" = "with-identity" ]; then
+        identity_opts=(--identity "ghcr.io/mytpu/mytpu-backend/identity@sha256:$(printf '%064d' 4)")
+    fi
     bash "$TPU/release-manifest.sh" --out "$rel" --version "$tag" --source-sha "$suffix" \
-        --gateway "$gw" --rag "$rag" --assistant "$asst" >/dev/null
+        --gateway "$gw" --rag "$rag" --assistant "$asst" "${identity_opts[@]}" >/dev/null
     if [ "$broken" = "no-digest" ]; then
         # Портим манифест после сборки: ссылка на образ без digest (как при ручной правке манифеста)
         python3 - "$rel/release.json" "$suffix" <<'PY'
@@ -436,6 +463,62 @@ run_update
 expect_eq "контейнеры не переключались" "$before" "$(compose_ups)"
 expect_eq "активное окружение не изменилось" "$env_before" "$(cat "$ROOT/state/compose.env")"
 expect_eq "активный Caddy не изменился" "$caddy_before" "$(cat "$ROOT/caddy/mytpu.caddy")"
+
+echo "== сценарий 15: TLS и identity вводятся одним комплектом и откатываются на старый"
+new_scenario tls
+make_release v20261204-e4e5f6a e4e5f6a
+run_update
+expect_eq "исходный релиз без identity поднят" 0 "$UPDATE_RC"
+cat >> "$ROOT/config/server.env" <<'ENV'
+MYTPU_GATEWAY_TLS_ENABLED=true
+MYTPU_IDENTITY_ENABLED=true
+TPU_OAUTH_CLIENT_ID=mytpu-test
+IDENTITY_APPLICATION_ID=cli_test
+IDENTITY_MOBILE_RETURN=https://android.example.invalid/auth/return
+ENV
+make_release v20261204-f4e5f6a f4e5f6a with-identity
+before="$(compose_ups)"
+run_update
+[ "$UPDATE_RC" -ne 0 ] && ok "без сертификатов выпуск отклонён" || bad "проверка сертификатов пропущена"
+expect_eq "без сертификатов контейнеры не переключались" "$before" "$(compose_ups)"
+
+for file in gateway-tls/fullchain.pem gateway-tls/privkey.pem identity-tls/fullchain.pem identity-tls/privkey.pem \
+    secrets/tpu_oauth_client_secret; do
+    printf 'fixture' > "$ROOT/config/$file"
+done
+for file in ca.pem truststore.jks; do printf 'fixture' > "$ROOT/gateway-ca/$file"; done
+run_update
+[ "$UPDATE_RC" -ne 0 ] && ok "без веб-клиента вход не активируется" || bad "проверка веб-клиента пропущена"
+mkdir -p "$ROOT/web"
+printf '<html>fixture</html>' > "$ROOT/web/index.html"
+run_update
+expect_eq "новый комплект поднялся" 0 "$UPDATE_RC"
+expect_eq "активен новый тег" v20261204-f4e5f6a "$(active)"
+expect_contains "digest identity входит в активное окружение" "IDENTITY_IMAGE=ghcr.io/mytpu/mytpu-backend/identity@sha256:" "$(cat "$ROOT/state/compose.env")"
+expect_contains "Caddy ходит к gateway по TLS" "reverse_proxy https://127.0.0.1:8081" "$(cat "$ROOT/caddy/mytpu.caddy")"
+expect_contains "Caddy сверяет имя gateway-core" "tls_server_name gateway-core" "$(cat "$ROOT/caddy/mytpu.caddy")"
+expect_contains "Caddy публикует только выбранные маршруты входа" "@identity_public path /api/auth/start" "$(cat "$ROOT/caddy/mytpu.caddy")"
+expect_contains "Compose запускает identity" "up -d --remove-orphans postgres rag gateway assistant identity" "$(cat "$ROOT/stub/commands.log")"
+run_update --rollback
+expect_eq "откат на релиз без identity успешен" 0 "$UPDATE_RC"
+expect_eq "возвращён прежний тег" v20261204-e4e5f6a "$(active)"
+expect_contains "флаги нового транспорта отключены на старом релизе" "DEPLOY_GATEWAY_TLS=false" "$(cat "$ROOT/state/compose.env")"
+expect_contains "возвращён транспорт прежнего релиза" "reverse_proxy 127.0.0.1:8081" "$(cat "$ROOT/caddy/mytpu.caddy")"
+
+echo "== сценарий 16: откат между новыми релизами восстанавливает прежнее окружение"
+printf '\nMYTPU_GATEWAY_TLS_ENABLED=false\nMYTPU_IDENTITY_ENABLED=false\n' >> "$ROOT/config/server.env"
+make_release v20261204-a4e5f6b a4e5f6b with-identity
+run_update
+expect_eq "выпуск с поддержкой identity стартует в старом режиме" 0 "$UPDATE_RC"
+printf '\nMYTPU_GATEWAY_TLS_ENABLED=true\nMYTPU_IDENTITY_ENABLED=true\n' >> "$ROOT/config/server.env"
+make_release v20261204-b4e5f6b b4e5f6b with-identity
+run_update
+expect_eq "следующий выпуск активирует TLS и identity" 0 "$UPDATE_RC"
+run_update --rollback
+expect_eq "откат между двумя новыми релизами успешен" 0 "$UPDATE_RC"
+expect_eq "активен предыдущий новый выпуск" v20261204-a4e5f6b "$(active)"
+expect_contains "откат восстанавливает прежний TLS-режим" "DEPLOY_GATEWAY_TLS=false" "$(cat "$ROOT/state/compose.env")"
+expect_contains "откат закрывает маршруты identity" "ok: вход выключен (404)" "$(cat "$ROOT/update.log")"
 
 echo
 if [ "$FAIL" -ne 0 ]; then

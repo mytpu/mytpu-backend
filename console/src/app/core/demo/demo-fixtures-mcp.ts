@@ -6,43 +6,6 @@ import { AdminRow } from '../../features/mcp/admin-audit/admin-audit.model';
 export const INITIAL_INTEGRATIONS: IntegrationView[] = [
   {
     integration: {
-      id: 'lk',
-      title: 'Личный кабинет',
-      scopes: [{ name: 'lk.read', title: 'Личный кабинет (чтение)', description: 'Профиль и успеваемость студента' }],
-      enabled: true,
-      health: { status: 'UP' },
-      missingSecrets: [],
-      tools: ['lk.profile', 'lk.grades'],
-    },
-    tools: [
-      {
-        name: 'lk.profile',
-        scope: 'lk.read',
-        kind: 'read',
-        sensitivity: 'personal',
-        description: 'Профиль студента: ФИО, группа, школа, почта, телефон',
-        enabled: true,
-        cacheTtlSeconds: 600,
-        timeoutMs: 2500,
-        ratePerMinute: 60,
-        override: null,
-      },
-      {
-        name: 'lk.grades',
-        scope: 'lk.read',
-        kind: 'read',
-        sensitivity: 'personal',
-        description: 'Успеваемость, оценки и средний балл',
-        enabled: true,
-        cacheTtlSeconds: 900,
-        timeoutMs: 3000,
-        ratePerMinute: 40,
-        override: null,
-      },
-    ],
-  },
-  {
-    integration: {
       id: 'rasp',
       title: 'Расписание',
       scopes: [{ name: 'rasp.read', title: 'Расписание (чтение)', description: 'Расписание занятий и сессий' }],
@@ -266,7 +229,6 @@ export const INITIAL_CALLS: CallRow[] = [
   { id: 104, at: new Date(Date.now() - 1000 * 300).toISOString(), requestId: 'req_104', clientId: 'Бот «Помоги мне»', channel: 'mcp', tool: 'help.create', argsHash: '77e2…0b4d', outcome: 'denied', errorCode: 'нет ключа help.tpu.ru', cacheHit: false, durationMs: 1 },
   { id: 103, at: new Date(Date.now() - 1000 * 540).toISOString(), requestId: 'req_103', clientId: 'Мобильное приложение', channel: 'mcp', tool: 'lms.deadlines', argsHash: '5ab9…d310', outcome: 'failed', errorCode: 'таймаут lms.tpu.ru', cacheHit: false, durationMs: 5000 },
   { id: 102, at: new Date(Date.now() - 1000 * 920).toISOString(), requestId: 'req_102', clientId: 'Claude Code · деканат', channel: 'mcp', tool: 'devdocs.search', argsHash: 'e8c4…9a02', outcome: 'failed', errorCode: 'ответ не JSON', cacheHit: false, durationMs: 340 },
-  { id: 101, at: new Date(Date.now() - 1000 * 1400).toISOString(), requestId: 'req_101', clientId: 'Сайт «Мой ТПУ»', channel: 'mcp', tool: 'lk.profile', argsHash: '1f6d…c7b8', outcome: 'ok', errorCode: '', cacheHit: true, durationMs: 1 },
   { id: 100, at: new Date(Date.now() - 1000 * 1800).toISOString(), requestId: 'req_100', clientId: 'Сайт «Мой ТПУ»', channel: 'mcp', tool: 'rasp.day', argsHash: '8b22…aa31', outcome: 'ok', errorCode: '', cacheHit: true, durationMs: 4 },
   { id: 99, at: new Date(Date.now() - 1000 * 2100).toISOString(), requestId: 'req_99', clientId: 'Бот «Помоги мне»', channel: 'mcp', tool: 'docs_search', argsHash: 'f412…63d0', outcome: 'ok', errorCode: '', cacheHit: false, durationMs: 410 },
   { id: 98, at: new Date(Date.now() - 1000 * 2500).toISOString(), requestId: 'req_98', clientId: 'Мобильное приложение', channel: 'mcp', tool: 'rasp.week', argsHash: '39a1…cc7b', outcome: 'ok', errorCode: '', cacheHit: true, durationMs: 2 },

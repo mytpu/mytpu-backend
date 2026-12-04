@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.Semaphore;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -18,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 class TpuOAuthProvider implements OAuthProvider {
     private static final String BASE = "https://oauth.tpu.ru";
 
+    private final Semaphore providerCalls = new Semaphore(8);
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4))
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -77,6 +79,9 @@ class TpuOAuthProvider implements OAuthProvider {
         if (bearer != null) {
             request.header("Authorization", "Bearer " + bearer);
         }
+        if (!providerCalls.tryAcquire()) {
+            throw new Failure(false);
+        }
         try {
             HttpResponse<String> response = http.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400 && response.statusCode() < 500) {
@@ -94,6 +99,8 @@ class TpuOAuthProvider implements OAuthProvider {
                 throw failure;
             }
             throw new Failure(false);
+        } finally {
+            providerCalls.release();
         }
     }
 

@@ -63,16 +63,61 @@ active_tag() {
 }
 
 compose_up() {
-    compose up -d --remove-orphans postgres rag gateway assistant
+    local services=(postgres rag gateway assistant)
+    if deploy_enabled DEPLOY_IDENTITY; then
+        services+=(identity)
+    elif [ -n "$(deploy_value IDENTITY_IMAGE)" ]; then
+        compose --profile identity stop identity || return 1
+    fi
+    compose up -d --remove-orphans "${services[@]}"
 }
 
 # Ссылки на образы релиза кладутся в один файл вместе с параметрами сервера: одна --env-file на все команды
 write_compose_env() { # write_compose_env <каталог релиза>
     local rel="$1" tmp="$COMPOSE_ENV.tmp"
+    local tls=false identity=false gateway_url=http://gateway-core:8080 identity_url="" trust_options=""
+    local ca_dir="$DATA_DIR/gateway-ca" web_root="${MYTPU_WEB_ROOT:-$DATA_DIR/web}" chat_origin=""
+    if [ -n "${IMG_IDENTITY:-}" ] && [ "${2:-}" != legacy ]; then
+        tls="${MYTPU_GATEWAY_TLS_ENABLED:-false}"
+        identity="${MYTPU_IDENTITY_ENABLED:-false}"
+        [[ "$tls" =~ ^(true|false)$ && "$identity" =~ ^(true|false)$ ]] || die "флаги TLS и identity принимают true или false"
+        if [ "$tls" = true ]; then
+            local file
+            for file in "$CONFIG_DIR/gateway-tls/fullchain.pem" "$CONFIG_DIR/gateway-tls/privkey.pem" \
+                "$ca_dir/ca.pem" "$ca_dir/truststore.jks"; do
+                [ -s "$file" ] || die "нет файла для TLS: $file"
+            done
+            gateway_url=https://gateway-core:8080
+            trust_options="-Djavax.net.ssl.trustStore=/run/gateway-ca/truststore.jks -Djavax.net.ssl.trustStorePassword=changeit"
+        fi
+        if [ "$identity" = true ]; then
+            [ "$tls" = true ] || die "identity требует TLS шлюза"
+            [ -s "$web_root/index.html" ] || die "для веб-входа нужна готовая сборка в $web_root"
+            [ -n "${TPU_OAUTH_CLIENT_ID:-}" ] && [ -n "${IDENTITY_APPLICATION_ID:-}" ] \
+                && [ -n "${IDENTITY_MOBILE_RETURN:-}" ] || die "не заполнены параметры приложения identity"
+            for file in identity-tls/fullchain.pem identity-tls/privkey.pem secrets/tpu_oauth_client_secret; do
+                [ -s "$CONFIG_DIR/$file" ] || die "нет файла для identity: $CONFIG_DIR/$file"
+            done
+        fi
+        case "${MYTPU_CHAT_SESSION_ENABLED:-false}" in
+            true)
+                [ "$identity" = true ] || die "сессии чата требуют identity"
+                identity_url=https://identity:8084
+                chat_origin="https://$MYTPU_HOST" ;;
+            false) ;;
+            *) die "MYTPU_CHAT_SESSION_ENABLED принимает true или false" ;;
+        esac
+    fi
     {
         echo "# Сгенерировано mytpu-update.sh $(date -u +%FT%TZ) для релиза $(basename "$rel"). Правки перезаписываются."
         cat "$SERVER_ENV"
-        printf 'GATEWAY_IMAGE=%s\nRAG_IMAGE=%s\nASSISTANT_IMAGE=%s\n' "$IMG_GATEWAY" "$IMG_RAG" "$IMG_ASSISTANT"
+        printf 'GATEWAY_IMAGE=%s\nRAG_IMAGE=%s\nASSISTANT_IMAGE=%s\nIDENTITY_IMAGE=%s\n' \
+            "$IMG_GATEWAY" "$IMG_RAG" "$IMG_ASSISTANT" "${IMG_IDENTITY:-}"
+        printf 'DEPLOY_GATEWAY_TLS=%s\nDEPLOY_IDENTITY=%s\nDEPLOY_CA_DIR="%s"\nDEPLOY_WEB_ROOT="%s"\n' \
+            "$tls" "$identity" "$ca_dir" "$web_root"
+        printf 'DEPLOY_ASSISTANT_GATEWAY_URL=%s\nDEPLOY_ASSISTANT_IDENTITY_URL=%s\nDEPLOY_ASSISTANT_SESSION_ORIGIN=%s\n' \
+            "$gateway_url" "$identity_url" "$chat_origin"
+        printf 'DEPLOY_TRUSTSTORE_OPTIONS="%s"\n' "$trust_options"
     } > "$tmp"
     chmod 600 "$tmp"
     mv -f "$tmp" "$COMPOSE_ENV"
@@ -103,7 +148,8 @@ pull_images() {
         tr -d '\r\n' < "$token_file" | docker login "${GHCR_REGISTRY:-ghcr.io}" -u "$GHCR_USER" --password-stdin >/dev/null || return 1
         LOGGED_IN=1
     fi
-    for ref in "$IMG_GATEWAY" "$IMG_RAG" "$IMG_ASSISTANT"; do
+    for ref in "$IMG_GATEWAY" "$IMG_RAG" "$IMG_ASSISTANT" "${IMG_IDENTITY:-}"; do
+        [ -n "$ref" ] || continue
         log "загрузка образа $ref"
         docker pull "$ref" >/dev/null || return 1
     done
@@ -116,7 +162,9 @@ prepare_caddyfile() {
     # Соседний файл сохраняет базовый путь остальных относительных импортов.
     RENDERED="$(mktemp "$(dirname "$MAIN_CADDY")/.mytpu-site.XXXXXX")"
     CHECK_MAIN="$(mktemp "$(dirname "$MAIN_CADDY")/.mytpu-main.XXXXXX")"
-    bash "$LIB_DIR/render-caddyfile.sh" "$SERVER_ENV" "$template" > "$RENDERED" \
+    bash "$LIB_DIR/render-caddyfile.sh" "$SERVER_ENV" "$template" \
+        "$(deploy_value DEPLOY_GATEWAY_TLS)" "$(deploy_value DEPLOY_IDENTITY)" \
+        "$(deploy_value DEPLOY_CA_DIR)" "$(deploy_value DEPLOY_WEB_ROOT)" > "$RENDERED" \
         || die "не удалось собрать конфиг маршрутов из шаблона"
     sed -E "s/$import_pattern/import $(basename "$RENDERED")/" "$MAIN_CADDY" > "$CHECK_MAIN"
     if ! validation="$(caddy validate --config "$CHECK_MAIN" --adapter caddyfile 2>&1)"; then
@@ -160,14 +208,14 @@ ROLLBACK_DONE=0
 save_active_state() {
     local file
     mkdir "$ATTEMPT/active"
-    for file in compose.yml compose.env current-version previous; do
+    for file in compose.yml compose.env current-version previous previous.env; do
         if [ -f "$STATE_DIR/$file" ]; then cp -p "$STATE_DIR/$file" "$ATTEMPT/active/$file"; fi
     done
 }
 
 restore_active_state() {
     local file
-    for file in compose.yml compose.env current-version previous; do
+    for file in compose.yml compose.env current-version previous previous.env; do
         if [ -f "$ATTEMPT/active/$file" ]; then
             cp -p "$ATTEMPT/active/$file" "$STATE_DIR/$file"
         else
@@ -189,14 +237,17 @@ rollback() {
         COMPOSE_ENV="$ACTIVE_ENV"
         if compose_up; then
             wait_until 30 2 postgres_health && wait_until 90 2 rag_health \
-                && wait_until 45 2 gateway_health && wait_until 45 2 assistant_health && check_routes \
+                && wait_until 45 2 gateway_health && wait_until 45 2 assistant_health \
+                && wait_until 45 2 identity_health && check_routes \
                 && log "ОТКАТ: ${PREV_TAG} поднят" \
                 || log "ОТКАТ: ${PREV_TAG} запущен, но здоровье не подтверждено — нужен администратор"
         else
             log "ОТКАТ: не удалось поднять ${PREV_TAG} — нужен администратор"
         fi
     else
-        compose stop postgres rag gateway assistant || log "ОТКАТ: не удалось остановить первый релиз"
+        local services=(postgres rag gateway assistant)
+        if deploy_enabled DEPLOY_IDENTITY; then services+=(identity); fi
+        compose stop "${services[@]}" || log "ОТКАТ: не удалось остановить первый релиз"
         restore_active_state
     fi
 }
@@ -240,7 +291,14 @@ remember_previous() {
 }
 
 write_previous() {
-    if [ -n "$PREV_TAG" ]; then printf '%s\n' "$PREV_TAG" > "$STATE_DIR/previous"; fi
+    if [ -n "$PREV_TAG" ]; then
+        printf '%s\n' "$PREV_TAG" > "$STATE_DIR/previous"
+        if [ -f "$ATTEMPT/active/compose.env" ]; then
+            install -m 0600 "$ATTEMPT/active/compose.env" "$STATE_DIR/previous.env"
+        else
+            rm -f "$STATE_DIR/previous.env"
+        fi
+    fi
 }
 
 apply_release() { # apply_release <тег>
@@ -273,6 +331,7 @@ apply_release() { # apply_release <тег>
     wait_healthy rag rag_health 90
     wait_healthy gateway gateway_health 45
     wait_healthy assistant assistant_health 45
+    if deploy_enabled DEPLOY_IDENTITY; then wait_healthy identity identity_health 45; fi
 
     log "переключение статики и конфига маршрутов"
     switch_static "$rel"
@@ -298,7 +357,16 @@ manual_rollback() {
     verify_release_manifest "$prev" "$RELEASES_DIR/$prev" || die "манифест $prev не сходится"
     COMPOSE_FILE="$RELEASES_DIR/$prev/compose.yml"
     COMPOSE_ENV="$ATTEMPT/compose.env"
-    write_compose_env "$RELEASES_DIR/$prev"
+    if [ -f "$STATE_DIR/previous.env" ]; then
+        install -m 0600 "$STATE_DIR/previous.env" "$COMPOSE_ENV"
+        [ "$(deploy_value GATEWAY_IMAGE)" = "$IMG_GATEWAY" ] \
+            && [ "$(deploy_value RAG_IMAGE)" = "$IMG_RAG" ] \
+            && [ "$(deploy_value ASSISTANT_IMAGE)" = "$IMG_ASSISTANT" ] \
+            && [ "$(deploy_value IDENTITY_IMAGE)" = "${IMG_IDENTITY:-}" ] \
+            || die "параметры предыдущего запуска не совпадают с манифестом отката"
+    else
+        write_compose_env "$RELEASES_DIR/$prev" legacy
+    fi
     compose config --quiet || die "Compose не принял конфигурацию отката"
     prepare_caddyfile "$RELEASES_DIR/$prev/Caddyfile"
     save_active_state
@@ -312,6 +380,7 @@ manual_rollback() {
     wait_healthy rag rag_health 90
     wait_healthy gateway gateway_health 45
     wait_healthy assistant assistant_health 45
+    if deploy_enabled DEPLOY_IDENTITY; then wait_healthy identity identity_health 45; fi
     check_routes || die "после отката на $prev маршруты не в порядке — нужен администратор"
     install_compose "$RELEASES_DIR/$prev"
     mv -f "$COMPOSE_ENV" "$ACTIVE_ENV"
@@ -335,7 +404,8 @@ main() {
 
     [ "$(id -u)" -eq 0 ] || die "запускать от root (systemd-таймер или sudo)"
     [ -r "$SERVER_ENV" ] || die "нет $SERVER_ENV (install.sh, раздел «Первичная установка»)"
-    mkdir -p "$STATE_DIR" "$RELEASES_DIR" "$CACHE_DIR" "$CONFIG_DIR/postgres-init"
+    mkdir -p "$STATE_DIR" "$RELEASES_DIR" "$CACHE_DIR" "$CONFIG_DIR/postgres-init" \
+        "$CONFIG_DIR/gateway-tls" "$CONFIG_DIR/identity-tls" "$DATA_DIR/gateway-ca"
     exec 9>"$LOCK_FILE" || die "нет доступа к $LOCK_FILE"
     # Второй запуск (таймер и ручной) не идёт параллельно и ничего не портит
     "${MYTPU_LOCK_CMD:-flock}" -n 9 || { log "обновление уже идёт — этот запуск пропущен"; exit 0; }

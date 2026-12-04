@@ -1,5 +1,5 @@
 # Стенд «Мой ТПУ» на сервере ТПУ — Compose-файл релиза (см. deploy/tpu-server/README.md).
-# Сервер не собирает образы: gateway, rag и assistant приходят из релиза GitHub по digest, postgres — по
+# Сервер не собирает образы: gateway, rag, assistant и identity приходят из релиза GitHub по digest, postgres — по
 # закреплённому тегу. Параметры сервера — /etc/mytpu/server.env, ссылки на образы релиза — в
 # /var/lib/mytpu/state/compose.env, секреты — файлами в /etc/mytpu/secrets/ (в git и в образы не попадают).
 # Запускает mytpu-update.sh; вручную:
@@ -108,6 +108,9 @@ services:
     image: ${GATEWAY_IMAGE:?GATEWAY_IMAGE — digest образа gateway из манифеста релиза}
     environment:
       RAG_URL: http://rag:8080
+      SERVER_SSL_ENABLED: ${DEPLOY_GATEWAY_TLS:-false}
+      SERVER_SSL_CERTIFICATE: file:/run/gateway-tls/fullchain.pem
+      SERVER_SSL_CERTIFICATE_PRIVATE_KEY: file:/run/gateway-tls/privkey.pem
       # Адрес Caddy: шлюз берёт из X-Forwarded-For клиентский адрес только от него
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES — адрес шлюза сети edge в server.env}
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:?GATEWAY_PUBLIC_URL — публичный адрес стенда в server.env}
@@ -122,6 +125,7 @@ services:
     secrets: [gateway_db_password, rag_internal_key, gateway_audit_key, connector_vault_key, rag_admin_key, key_alert_webhook]
     volumes:
       - ${GEO_DB_HOST_DIR:?GEO_DB_HOST_DIR — каталог базы стран в server.env}:/geo:ro
+      - ${MYTPU_CONFIG_DIR:-/etc/mytpu}/gateway-tls:/run/gateway-tls:ro
     tmpfs: ["/tmp:size=16m"]
     # 8081 — /mcp и health (за ним Caddy); 18090 — только консоль, наружу и в прокси не публикуется
     ports: ["127.0.0.1:8081:8080", "127.0.0.1:18090:8090"]
@@ -147,10 +151,15 @@ services:
       ML_BASE_URL: ${ML_BASE_URL:?ML_BASE_URL — адрес ml-server с /v1 в server.env}
       ML_CHAT_MODEL: ${ML_CHAT_MODEL:-tpu-assistant}
       # Инструменты — только через вход шлюза /chat/tools (ключ chat.service), не rag напрямую
-      GATEWAY_URL: http://gateway-core:8080
+      GATEWAY_URL: ${DEPLOY_ASSISTANT_GATEWAY_URL:-http://gateway-core:8080}
+      ASSISTANT_IDENTITY_URL: ${DEPLOY_ASSISTANT_IDENTITY_URL:-}
+      ASSISTANT_SESSION_CLIENT_ORIGIN: ${DEPLOY_ASSISTANT_SESSION_ORIGIN:-}
+      JDK_JAVA_OPTIONS: ${DEPLOY_TRUSTSTORE_OPTIONS:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES — адрес шлюза сети edge в server.env}
     # assistant_client_key — ключ клиента чата: /api/ai/* открыт наружу, без ключа любой тратил бы квоту модели
     secrets: [ml_api_key, assistant_gateway_key, assistant_client_key]
+    volumes:
+      - ${DEPLOY_CA_DIR:-/var/lib/mytpu/gateway-ca}:/run/gateway-ca:ro
     tmpfs: ["/tmp:size=16m"]
     ports: ["127.0.0.1:8082:8080"]
     networks: [edge, core]
@@ -161,6 +170,30 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
+
+  identity:
+    <<: *spring-hardening
+    profiles: [identity]
+    image: ${IDENTITY_IMAGE:-scratch}
+    environment:
+      IDENTITY_BIND: 0.0.0.0
+      IDENTITY_PORT: 8084
+      IDENTITY_WEB_ORIGIN: https://${MYTPU_HOST:-localhost}
+      IDENTITY_CALLBACK_ORIGIN: https://${MYTPU_HOST:-localhost}
+      IDENTITY_MOBILE_RETURN: ${IDENTITY_MOBILE_RETURN:-}
+      IDENTITY_APPLICATION_ID: ${IDENTITY_APPLICATION_ID:-}
+      TPU_OAUTH_CLIENT_ID: ${TPU_OAUTH_CLIENT_ID:-}
+      SERVER_SSL_ENABLED: "true"
+      SERVER_SSL_CERTIFICATE: file:/run/identity-tls/fullchain.pem
+      SERVER_SSL_CERTIFICATE_PRIVATE_KEY: file:/run/identity-tls/privkey.pem
+    secrets: [tpu_oauth_client_secret]
+    volumes:
+      - ${MYTPU_CONFIG_DIR:-/etc/mytpu}/identity-tls:/run/identity-tls:ro
+    tmpfs: ["/tmp:size=16m"]
+    ports: ["127.0.0.1:8084:8084"]
+    networks: [edge, core]
+    mem_limit: 256m
+    memswap_limit: 256m
 
 networks:
   # Единственная сеть с выходом наружу и опубликованными портами; публикуются только loopback-порты
@@ -201,3 +234,4 @@ secrets:
   assistant_gateway_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/assistant_gateway_key"}
   assistant_client_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/assistant_client_key"}
   key_alert_webhook: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/key_alert_webhook"}
+  tpu_oauth_client_secret: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/tpu_oauth_client_secret"}

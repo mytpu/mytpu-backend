@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.function.Function;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -75,7 +76,7 @@ class AuthController {
         }
         try {
             OAuthProvider.Tokens tokens = provider.exchange(code, state);
-            Sessions.Identity identity = new Sessions.Identity(provider.profile(tokens), tokens);
+            Sessions.Identity identity = new Sessions.Identity(provider.profile(tokens), tokens, settings.applicationId());
             if (attempt.mobile()) {
                 String grant = attempts.grant(attempt.challenge(), identity);
                 return clearBrowser(redirect(mobileReturn(attempt, "code=" + grant))).build();
@@ -109,28 +110,29 @@ class AuthController {
         if (identity == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        return ResponseEntity.ok(new MobileSession(sessions.open(identity, true), identity.profile()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new MobileSession(sessions.open(identity, true), identity.profile()));
     }
 
     @GetMapping("/me")
     ResponseEntity<OAuthProvider.Profile> me(@CookieValue(name = SESSION, required = false) String cookie,
                                             @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return activeSession(cookie, authorization, Function.identity());
+        return activeSession(cookie, authorization, Sessions.Verified::profile);
     }
 
     @GetMapping("/session")
     ResponseEntity<Subject> subject(@CookieValue(name = SESSION, required = false) String cookie,
                                     @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return activeSession(cookie, authorization, profile -> new Subject(profile.id()));
+        return activeSession(cookie, authorization, session -> new Subject(session.profile().id(), session.applicationId()));
     }
 
     private <T> ResponseEntity<T> activeSession(String cookie, String authorization,
-                                                Function<OAuthProvider.Profile, T> message) {
+                                                Function<Sessions.Verified, T> message) {
         try {
             boolean mobile = authorization != null;
-            OAuthProvider.Profile profile = sessions.profile(mobile ? bearer(authorization) : cookie, mobile);
-            return profile == null ? ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
-                    : ResponseEntity.ok(message.apply(profile));
+            Sessions.Verified session = sessions.verify(mobile ? bearer(authorization) : cookie, mobile);
+            return session == null ? ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+                    : ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(message.apply(session));
         } catch (OAuthProvider.Failure e) {
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
         }
@@ -170,7 +172,7 @@ class AuthController {
     }
 
     private static ResponseEntity.BodyBuilder redirect(URI target) {
-        return ResponseEntity.status(HttpStatus.SEE_OTHER).location(target);
+        return ResponseEntity.status(HttpStatus.SEE_OTHER).cacheControl(CacheControl.noStore()).location(target);
     }
 
     private static ResponseEntity.BodyBuilder clearBrowser(ResponseEntity.BodyBuilder response) {
@@ -202,5 +204,5 @@ class AuthController {
 
     record Logout(URI redirect) {}
 
-    record Subject(String id) {}
+    record Subject(String id, String applicationId) {}
 }

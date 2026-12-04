@@ -36,10 +36,10 @@
 
 ### Календарь демонстрационной группы
 
-1. Используйте настройки из раздела «Демо с реальным шлюзом». Для gateway и assistant активируйте профиль `schedule-demo`. При запуске JAR передайте каждому сервису `--spring.profiles.active=schedule-demo`. Для запуска gateway в контейнере добавьте `SPRING_PROFILES_ACTIVE=schedule-demo` в окружение сервиса локальным Compose-оверлеем. Identity по-прежнему запускается с профилем `mock`.
+1. Используйте настройки из раздела «Демо с реальным шлюзом». Для gateway и assistant активируйте профиль `schedule-demo` и настройте TLS по разделу ниже. Identity по-прежнему запускается с профилем `mock`.
 2. После входа откройте «Расписание» → «Открыть демо-расписание». В календаре группы `ДЕМО-01` нажмите понедельник, затем вторник. В понедельник показаны две тестовые пары, во вторник — «Пар нет». Кнопка «Неделя» показывает семь дат. Проверьте переход на соседнюю неделю и «Сегодня».
 3. Закройте календарь, найдите `8К31` и откройте ссылку на сайте ТПУ. Поиск получает живые ссылки через `rasp_find`. Календарь получает синтетические занятия через `rasp_day` и `rasp_week` и показывает подпись «Демонстрационные данные».
-4. Обычный запуск публикует поиск. Для показа календаря активируйте `schedule-demo` в обоих сервисах локального окружения.
+4. Обычный запуск публикует поиск. Для календаря активируйте `schedule-demo` в обоих сервисах и настройте HTTPS шлюза по инструкции ниже. Для помощника задайте `GATEWAY_URL=https://localhost:8081` и используйте доверенное хранилище сертификатов.
 
 ## Подключение реального стенда
 
@@ -47,3 +47,43 @@
 - Опубликуйте `/api/auth/*` через прокси на `identity`. Для чата в режиме с владельцами задайте `ASSISTANT_IDENTITY_URL` и передавайте доверенному помощнику только cookie `__Host-mytpu_session` или мобильный `Authorization: Bearer`. Защищённый прокси сам выставляет `X-Assistant-Require-Session: 1`. Помощник проверяет сессию через `/api/auth/session`, где возвращается только идентификатор. Параметры запросов входа и возврата исключите из журналов прокси. Vite-прокси предназначен для локального запуска.
 - Для Android задайте в Gradle `mytpu.webOrigin` (HTTPS origin с завершающим слешем) и `mytpu.appLinkHost`. Опубликуйте `/.well-known/assetlinks.json` для идентификатора и сертификата подписи APK на этом хосте. Задайте `IDENTITY_MOBILE_RETURN` как HTTPS-адрес `/auth/return` на том же хосте. Проверьте открытие ссылки установленным APK.
 - Локальная версия `identity` рассчитана на один экземпляр. Сессии и токены находятся в памяти сервера, перезапуск завершает сессии. Перед запуском нескольких экземпляров нужен общий защищённый источник сессий.
+
+## HTTPS для демо-шлюза
+
+Профили `academic-mock` и `schedule-demo` требуют TLS на самом шлюзе. Запустите шлюз на `localhost:8081` с сертификатом для `localhost` и `127.0.0.1`, подписанным доверенным центром или выпущенным для локального стенда. HTTP-участок от прокси до шлюза не подходит. Перенаправление с HTTP тоже не используется.
+
+Для одноразовой локальной настройки на Windows создайте или используйте защищённый каталог на диске D: и задайте `DEMO_TLS_PASSWORD` для закрытого ключа. Пример для JDK 25 в PowerShell:
+
+```powershell
+keytool -genkeypair -alias demo-gateway -keyalg RSA -keysize 2048 -validity 30 -dname "CN=localhost" -ext "SAN=DNS:localhost,IP:127.0.0.1" -storetype PKCS12 -keystore D:/Codex-tmp/demo-gateway.p12 -storepass:env DEMO_TLS_PASSWORD
+keytool -exportcert -alias demo-gateway -rfc -keystore D:/Codex-tmp/demo-gateway.p12 -storepass:env DEMO_TLS_PASSWORD -file D:/Codex-tmp/demo-gateway.crt
+Copy-Item -LiteralPath "$env:JAVA_HOME/lib/security/cacerts" -Destination D:/Codex-tmp/demo-trust.jks
+keytool -importcert -noprompt -alias demo-gateway -storetype JKS -keystore D:/Codex-tmp/demo-trust.jks -storepass changeit -file D:/Codex-tmp/demo-gateway.crt
+$env:SERVER_SSL_KEY_STORE_PASSWORD = $env:DEMO_TLS_PASSWORD
+java -jar services/gateway/target/gateway-1.0-SNAPSHOT.jar --spring.profiles.active=academic-mock --server.address=127.0.0.1 --server.port=8081 --server.ssl.enabled=true --server.ssl.key-store=file:/D:/Codex-tmp/demo-gateway.p12 --server.ssl.key-store-type=PKCS12
+```
+
+Используйте обычные настройки БД шлюза. Для календаря замените профиль на `schedule-demo` или перечислите оба через запятую. Сертификат шлюза укажите в доверенном хранилище приложения. Например, для проверки curl используйте `--cacert D:/Codex-tmp/demo-gateway.crt`. При запуске assistant добавьте перед `-jar` параметры `-Djavax.net.ssl.trustStore=D:/Codex-tmp/demo-trust.jks` и `-Djavax.net.ssl.trustStorePassword=changeit`. Пароль `changeit` здесь относится к хранилищу только с публичным сертификатом. Хранилище закрытого ключа использует отдельный пароль.
+
+## Мок учебных данных на шлюзе
+
+1. Запустите локальный `identity` с профилем `mock`. Включите на шлюзе профиль `academic-mock` и задайте `GATEWAY_IDENTITY_URL` с адресом `identity`, доступным **из шлюза**. HTTP разрешён для loopback, для другого адреса требуется HTTPS. При настройке прокси исключите заголовок X-MyTPU-Session из логов. При прямом запуске обоих JAR на одном ПК это `http://127.0.0.1:8084`.
+2. Выпустите локальный служебный ключ как в разделе выше, с `--spring.profiles.active=issue-key,academic-mock`, ролью `chat.service` и `--scopes=academic.read`. Для команды выдачи задайте тот же `GATEWAY_IDENTITY_URL`. В рабочей консоли запущенного шлюза появится «Учебные данные ТПУ (мок)».
+3. Войдите тестовой учёткой. С доверенного локального клиента вызовите `GET /chat/academic/schedule`, `GET /chat/academic/attendance` или `GET /chat/academic/grades`. Передайте ключ шлюза в `Authorization: Bearer …`, а локальную сессию в cookie `__Host-mytpu_session` либо мобильную сессию в `X-MyTPU-Session`. Канал предназначен для серверного вызова. Ключ шлюза хранится у доверенного клиента.
+4. Сравните результаты двух учёток. Оценки различаются, у второй учётки посещаемость пуста. Без пользовательской сессии и после выхода запрос возвращает `401`, а ключ без `academic.read` получает `403`. В успешной выдаче есть `source: mock`.
+
+Для MCP выпустите отдельный ключ типа `server` со scope `academic.read`, с разрешённой подсетью приложения и без ролей консоли или `chat.service`. Из результата выдачи возьмите идентификатор клиента `cli_…`. Укажите его в шлюзе как `MYTPU_GATEWAY_ACADEMIC_MCP_CLIENT_ID` и в identity как `IDENTITY_APPLICATION_ID`. Это серверные настройки. Один экземпляр identity и его хранилище сессий обслуживают одно приложение. Для общей установки потребуется привязка при создании сессии.
+
+С доверенного бэкенда приложения вызовите `POST https://localhost:8081/mcp`. В `Authorization: Bearer …` передайте ключ приложения, а для пользователя передайте веб-cookie сессии или `X-MyTPU-Session` с мобильным токеном. Исключите оба заголовка и cookie из логов. Пример тела:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"academic_read","arguments":{"resource":"grades"}}}
+```
+
+В `resource` также принимаются `schedule` и `attendance`. Ответ содержит синтетические записи в `result.structuredContent.items`. Для учебных данных ТПУ потребуется подключение штатного конвейера выдачи и аудита.
+
+## Чат демо с моделью
+
+Остановите заглушку, если она была запущена для этого показа. Профиль assistant `demo-chat` задаёт локальный `ml-server` на `http://127.0.0.1:8090/v1`, модель `tpu-assistant`, HTTPS-шлюз и адрес `identity`. Убедитесь, что ml-server настроен на нужного провайдера и запущен. При наличии локального ml-server в профиль достаточно передать его ключ через `ML_API_KEY` или файл `ml_api_key`. Для другого OpenAI-совместимого сервиса задайте его `ML_BASE_URL`, `ML_CHAT_MODEL` и ключ. Для инструментов помощника сохраните отдельный служебный ключ `assistant_gateway_key`.
+
+Запустите JAR assistant с `--spring.profiles.active=demo-chat` и параметрами доверенного хранилища сертификатов из раздела HTTPS. В веб-демо запустите Vite с `ASSISTANT_URL=http://127.0.0.1:8082` и `ASSISTANT_SESSION_AUTH=true`. Войдите тестовой учёткой и спросите «Как получить справку об обучении?» — этот запрос проходит через модель и инструмент поиска по документам. Обычное приветствие обслуживается коротким маршрутом без модели.

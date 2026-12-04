@@ -19,15 +19,17 @@ class Sessions {
         this.provider = provider;
     }
 
-    record Identity(OAuthProvider.Profile profile, OAuthProvider.Tokens tokens) {}
+    record Identity(OAuthProvider.Profile profile, OAuthProvider.Tokens tokens, String applicationId) {}
+
+    record Verified(OAuthProvider.Profile profile, String applicationId) {}
 
     private static final class Session {
-        final OAuthProvider.Profile profile;
+        final Verified verified;
         final boolean mobile;
         OAuthProvider.Tokens tokens;
 
         Session(Identity identity, boolean mobile) {
-            profile = identity.profile();
+            verified = new Verified(identity.profile(), identity.applicationId());
             tokens = identity.tokens();
             this.mobile = mobile;
         }
@@ -39,7 +41,7 @@ class Sessions {
         return id;
     }
 
-    OAuthProvider.Profile profile(String id, boolean mobile) {
+    Verified verify(String id, boolean mobile) {
         Session session = lookup(id, mobile);
         if (session == null) {
             return null;
@@ -59,7 +61,7 @@ class Sessions {
                     return null;
                 }
             }
-            return lookup(id, mobile) == session ? session.profile : null;
+            return lookup(id, mobile) == session ? session.verified : null;
         }
     }
 
