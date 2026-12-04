@@ -186,14 +186,14 @@ printf '%s\n' "$identity_section" > "$identity_file"
 out="$(awk -v site="$site" -v tls_line="$tls_line" -v root="$console_root" -v section="$section_file" \
     -v site_options="$site_options" -v xff_line="$xff_line" \
     -v gateway_upstream="$gateway_upstream" -v gateway_transport="$gateway_transport" -v identity="$identity_file" '
-    /^\{\{IDENTITY_SECTION\}\}/ { while ((getline line < identity) > 0) print line; close(identity); next }
-    /^\{\{GATEWAY_TRANSPORT\}\}/ { if (gateway_transport != "") print gateway_transport; next }
+    /^[[:space:]]*# MYTPU_IDENTITY_SECTION$/ { while ((getline line < identity) > 0) print line; close(identity); next }
+    /^[[:space:]]*# MYTPU_GATEWAY_TRANSPORT$/ { if (gateway_transport != "") print gateway_transport; next }
     /^\{\{CONSOLE_SECTION\}\}/ { while ((getline line < section) > 0) print line; close(section); next }
     /^\{\{TLS_LINE\}\}/       { if (tls_line != "") print tls_line; next }
     /^\{\{SITE_OPTIONS\}\}/   { if (site_options != "") print site_options; next }
     /^\{\{XFF_LINE\}\}/       { if (xff_line != "") print xff_line; next }
     {
-        gsub(/\{\{GATEWAY_UPSTREAM\}\}/, gateway_upstream)
+        sub(/reverse_proxy 127\.0\.0\.1:8081 \{/, "reverse_proxy " gateway_upstream " {")
         gsub(/\{\{SITE_ADDRESS\}\}/, site)
         gsub(/\{\{CONSOLE_ROOT\}\}/, root)
         print
