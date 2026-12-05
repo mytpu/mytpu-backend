@@ -104,7 +104,7 @@ public class McpProtocol {
         }
         for (McpRequestTool tool : requestTools) {
             if (tool.name().equals(name) && registry.find(name).isEmpty()) {
-                return tool.call(request, arguments);
+                return tool.call(request, arguments, caller.context());
             }
         }
         return results.toCallResult(executor.execute(new CallRequest(caller.context(), caller.policy(), name, arguments)));

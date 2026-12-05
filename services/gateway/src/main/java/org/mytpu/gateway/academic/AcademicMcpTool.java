@@ -8,6 +8,7 @@ import org.mytpu.gateway.mcp.McpRequestTool;
 import org.mytpu.gateway.runtime.ClientRateLimit;
 import org.mytpu.gateway.runtime.GatewayControl;
 import org.mytpu.gateway.runtime.Messages;
+import org.mytpu.tool.api.CallContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -28,10 +29,12 @@ class AcademicMcpTool implements McpRequestTool {
     private final GatewayControl control;
     private final ClientRateLimit limits;
     private final Messages messages;
+    private final AcademicAudit audit;
 
     AcademicMcpTool(@Value("${mytpu.gateway.academic.mcp-client-id:${MYTPU_GATEWAY_ACADEMIC_MCP_CLIENT_ID:}}") String appClientId,
                     AcademicSession session, AcademicMockData data, AcademicMockIntegration integration,
-                    IntegrationCatalog catalog, GatewayControl control, ClientRateLimit limits, Messages messages) {
+                    IntegrationCatalog catalog, GatewayControl control, ClientRateLimit limits, Messages messages,
+                    AcademicAudit audit) {
         this.appClientId = appClientId;
         this.session = session;
         this.data = data;
@@ -40,6 +43,7 @@ class AcademicMcpTool implements McpRequestTool {
         this.control = control;
         this.limits = limits;
         this.messages = messages;
+        this.audit = audit;
     }
 
     @Override
@@ -69,7 +73,21 @@ class AcademicMcpTool implements McpRequestTool {
     }
 
     @Override
-    public ObjectNode call(HttpServletRequest request, JsonNode arguments) {
+    public ObjectNode call(HttpServletRequest request, JsonNode arguments, CallContext context) {
+        long start = System.nanoTime();
+        ObjectNode response;
+        try {
+            response = read(request, arguments);
+        } catch (RuntimeException failure) {
+            audit.record(context.requestId(), context.clientId(), context.channel(), "internal_error", start);
+            throw failure;
+        }
+        audit.record(context.requestId(), context.clientId(), context.channel(),
+                response.path("structuredContent").path("error").asText(null), start);
+        return response;
+    }
+
+    private ObjectNode read(HttpServletRequest request, JsonNode arguments) {
         if (!permitted(request)) {
             return error("academic_access_denied");
         }
