@@ -124,7 +124,7 @@ class ConsolePortTest {
     void connectorIsAddedOnConsolePortWithLimits() {
         TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory();
 
-        new ConsolePortConfig().consoleConnector(CONSOLE).customize(factory);
+        new ConsolePortConfig().consoleConnector(CONSOLE, "").customize(factory);
 
         assertThat(factory.getAdditionalConnectors()).hasSize(1);
         Connector connector = factory.getAdditionalConnectors().getFirst();
