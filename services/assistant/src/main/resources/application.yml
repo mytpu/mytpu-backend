@@ -52,6 +52,7 @@ mytpu:
     trusted-proxies: ${TRUSTED_PROXIES:}
   assistant:
     identity-url: ${ASSISTANT_IDENTITY_URL:}
+    require-client-auth: ${MYTPU_ASSISTANT_REQUIRE_CLIENT_AUTH:false}
     session-client-origin: ${ASSISTANT_SESSION_CLIENT_ORIGIN:}
     gateway-url: ${GATEWAY_URL:http://gateway:8080}
     gateway-key: ${assistant_gateway_key:${ASSISTANT_GATEWAY_KEY:}}

@@ -36,7 +36,11 @@ public class ClientKeyFilter extends OncePerRequestFilter {
     public ClientKeyFilter(@Value("${assistant_client_key:}") String key,
                            @Value("${mytpu.assistant.session-client-origin:}") String sessionOrigin,
                            @Value("${mytpu.assistant.identity-url:}") String identityUrl,
+                           @Value("${mytpu.assistant.require-client-auth:false}") boolean requireClientAuth,
                            ChatErrorHandler errors, JsonMapper json) {
+        if (requireClientAuth && key.isBlank() && sessionOrigin.isBlank()) {
+            throw new IllegalArgumentException("Ассистенту нужен ключ клиента или настроенная авторизация по сессии");
+        }
         if (!sessionOrigin.isBlank()) {
             URI origin = URI.create(sessionOrigin);
             URI identity = URI.create(identityUrl);
