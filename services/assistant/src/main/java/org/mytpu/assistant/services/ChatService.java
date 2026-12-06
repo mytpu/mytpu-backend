@@ -69,7 +69,8 @@ public class ChatService {
     public ChatResponse chat(ChatRequest chatRequest, String owner, Runnable finished) {
         try {
             Turn turn = turn(chatRequest, owner);
-            return new ChatResponse(answer(turn).message(), turn.conversation().id());
+            DirectResult result = answer(turn);
+            return new ChatResponse(result.message(), turn.conversation().id(), result.sources());
         } catch (ChatException e) {
             if ("conversation_not_found".equals(e.code())) {
                 throw e;

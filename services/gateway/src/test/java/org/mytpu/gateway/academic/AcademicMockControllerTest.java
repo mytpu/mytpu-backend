@@ -88,7 +88,8 @@ class AcademicMockControllerTest {
         var integration = mock(AcademicMockIntegration.class);
         when(catalog.active(integration)).thenReturn(true);
         var data = new AcademicMockData(json);
-        controller = new AcademicMockController(session, catalog, integration, data);
+        var audit = new AcademicAudit(mock(org.mytpu.gateway.runtime.AuditLog.class));
+        controller = new AcademicMockController(session, catalog, integration, data, audit);
         var messageSource = new StaticMessageSource();
         messageSource.setUseCodeAsDefaultMessage(true);
         var messages = new Messages(messageSource);
@@ -96,7 +97,7 @@ class AcademicMockControllerTest {
         when(control.mode()).thenReturn(GatewayControl.Mode.NORMAL);
         when(control.toolEnabled("academic_read")).thenReturn(true);
         var tool = new AcademicMcpTool("cli_demo", session, data, integration, catalog, control,
-                new ClientRateLimit(100), messages);
+                new ClientRateLimit(100), messages, audit);
         var protocol = new McpProtocol(mock(ToolExecutor.class), mock(ToolRegistry.class), mock(InputSchemas.class), new McpResults(json),
                 messages, List.of(tool), "test");
         keyStore = mock(ApiClientStore.class);

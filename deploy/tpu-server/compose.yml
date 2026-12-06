@@ -154,6 +154,7 @@ services:
       GATEWAY_URL: ${DEPLOY_ASSISTANT_GATEWAY_URL:-http://gateway-core:8080}
       ASSISTANT_IDENTITY_URL: ${DEPLOY_ASSISTANT_IDENTITY_URL:-}
       ASSISTANT_SESSION_CLIENT_ORIGIN: ${DEPLOY_ASSISTANT_SESSION_ORIGIN:-}
+      MYTPU_ASSISTANT_REQUIRE_CLIENT_AUTH: "true"
       JDK_JAVA_OPTIONS: ${DEPLOY_TRUSTSTORE_OPTIONS:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES — адрес шлюза сети edge в server.env}
     # assistant_client_key — ключ клиента чата: /api/ai/* открыт наружу, без ключа любой тратил бы квоту модели

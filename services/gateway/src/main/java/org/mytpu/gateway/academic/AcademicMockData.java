@@ -18,7 +18,7 @@ class AcademicMockData {
 
     AcademicMockData(JsonMapper json) throws IOException {
         try (var input = new ClassPathResource("academic/mock-students.json").getInputStream()) {
-            fixtures = json.readTree(input);
+            fixtures = AcademicFixtureSchema.validate(json.readTree(input));
         }
     }
 

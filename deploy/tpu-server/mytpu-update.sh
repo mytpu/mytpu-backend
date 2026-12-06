@@ -62,6 +62,16 @@ active_tag() {
     return 0
 }
 
+assistant_auth_configured() {
+    grep -q '[^[:space:]]' "$SECRETS_DIR/assistant_client_key" 2>/dev/null \
+        || [[ "$1" == https://* && "$2" == true && "$3" == https://identity:8084 ]]
+}
+
+compose_auth_configured() {
+    assistant_auth_configured "$(deploy_value DEPLOY_ASSISTANT_SESSION_ORIGIN)" \
+        "$(deploy_value DEPLOY_IDENTITY)" "$(deploy_value DEPLOY_ASSISTANT_IDENTITY_URL)"
+}
+
 compose_up() {
     local services=(postgres rag gateway assistant)
     if deploy_enabled DEPLOY_IDENTITY; then
@@ -107,6 +117,9 @@ write_compose_env() { # write_compose_env <каталог релиза>
             false) ;;
             *) die "MYTPU_CHAT_SESSION_ENABLED принимает true или false" ;;
         esac
+    fi
+    if ! assistant_auth_configured "$chat_origin" "$identity" "$identity_url"; then
+        die "для публичного чата нужен непустой assistant_client_key или сессии identity"
     fi
     {
         echo "# Сгенерировано mytpu-update.sh $(date -u +%FT%TZ) для релиза $(basename "$rel"). Правки перезаписываются."
@@ -230,6 +243,11 @@ rollback() {
     ROLLBACK_DONE=1
     log "ОТКАТ: возвращаю ${PREV_TAG:-предыдущий комплект}"
     if [ -n "$PREV_DIR" ] && [ -d "$PREV_DIR" ] && [ -f "$PREV_DIR/compose.yml" ]; then
+        if ! ( COMPOSE_ENV="$ATTEMPT/active/compose.env"; compose_auth_configured ); then
+            compose stop assistant || log "ОТКАТ: не удалось остановить ассистент"
+            log "ОТКАТ: предыдущий комплект без авторизации чата — нужен администратор"
+            return 0
+        fi
         restore_active_state
         COMPOSE_FILE="$STATE_DIR/compose.yml"
         install_postgres_init "$PREV_DIR"
@@ -367,6 +385,7 @@ manual_rollback() {
     else
         write_compose_env "$RELEASES_DIR/$prev" legacy
     fi
+    compose_auth_configured || die "в комплекте для отката не настроена авторизация чата"
     compose config --quiet || die "Compose не принял конфигурацию отката"
     prepare_caddyfile "$RELEASES_DIR/$prev/Caddyfile"
     save_active_state

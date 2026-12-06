@@ -214,7 +214,7 @@ new_scenario() { # new_scenario <имя>
         printf 'x' > "$ROOT/config/secrets/$name"
     done
     : > "$ROOT/config/secrets/assistant_gateway_key"
-    : > "$ROOT/config/secrets/assistant_client_key"
+    printf "fixture-key" > "$ROOT/config/secrets/assistant_client_key"
     : > "$ROOT/config/secrets/key_alert_webhook"
     cat > "$ROOT/config/server.env" <<EOF
 MYTPU_HOST=mytpu.test
@@ -324,7 +324,13 @@ active() { # активная версия по состоянию обновл�
 # Переключение комплекта видно по файлам: compose активного релиза и статика в каталоге раздачи
 compose_image() { grep -o 'GATEWAY_IMAGE=[^ ]*' "$ROOT/state/compose.env" 2>/dev/null | head -1; }
 static_build() { sed -n 's/.*data-build="\([^"]*\)".*/\1/p' "$ROOT/console/index.html" 2>/dev/null; }
-compose_ups() { grep -c 'docker compose .* up ' "$ROOT/stub/commands.log" 2>/dev/null || true; }
+compose_ups() {
+    if [ -f "$ROOT/stub/commands.log" ]; then
+        grep -c 'docker compose .* up ' "$ROOT/stub/commands.log" || true
+    else
+        printf '0\n'
+    fi
+}
 
 echo "== сценарий 1: первый запуск"
 new_scenario first
@@ -472,6 +478,7 @@ expect_eq "исходный релиз без identity поднят" 0 "$UPDATE_
 cat >> "$ROOT/config/server.env" <<'ENV'
 MYTPU_GATEWAY_TLS_ENABLED=true
 MYTPU_IDENTITY_ENABLED=true
+MYTPU_CHAT_SESSION_ENABLED=true
 TPU_OAUTH_CLIENT_ID=mytpu-test
 IDENTITY_APPLICATION_ID=cli_test
 IDENTITY_MOBILE_RETURN=https://android.example.invalid/auth/return
@@ -491,6 +498,14 @@ run_update
 [ "$UPDATE_RC" -ne 0 ] && ok "без веб-клиента вход не активируется" || bad "проверка веб-клиента пропущена"
 mkdir -p "$ROOT/web"
 printf '<html>fixture</html>' > "$ROOT/web/index.html"
+printf ' \t\n' > "$ROOT/config/secrets/assistant_client_key"
+before="$(compose_ups)"
+echo fail > "$ROOT/stub/routes"
+run_update
+[ "$UPDATE_RC" -ne 0 ] && ok "сбой нового комплекта обнаружен" || bad "проверка маршрутов пропущена"
+expect_eq "поднимался только новый комплект" "$((before + 1))" "$(compose_ups)"
+expect_contains "автоматический откат без авторизации заблокирован" "предыдущий комплект без авторизации чата" "$(cat "$ROOT/update.log")"
+rm -f "$ROOT/stub/routes"
 run_update
 expect_eq "новый комплект поднялся" 0 "$UPDATE_RC"
 expect_eq "активен новый тег" v20261204-f4e5f6a "$(active)"
@@ -499,6 +514,12 @@ expect_contains "Caddy ходит к gateway по TLS" "reverse_proxy https://12
 expect_contains "Caddy сверяет имя gateway-core" "tls_server_name gateway-core" "$(cat "$ROOT/caddy/mytpu.caddy")"
 expect_contains "Caddy публикует только выбранные маршруты входа" "@identity_public path /api/auth/start" "$(cat "$ROOT/caddy/mytpu.caddy")"
 expect_contains "Compose запускает identity" "up -d --remove-orphans postgres rag gateway assistant identity" "$(cat "$ROOT/stub/commands.log")"
+before="$(compose_ups)"
+run_update --rollback
+[ "$UPDATE_RC" -ne 0 ] && ok "откат без авторизации заблокирован" || bad "откат без авторизации выполнен"
+expect_eq "контейнеры без авторизации не поднимались" "$before" "$(compose_ups)"
+expect_eq "остался активен комплект с сессиями" v20261204-f4e5f6a "$(active)"
+printf "fixture-key" > "$ROOT/config/secrets/assistant_client_key"
 run_update --rollback
 expect_eq "откат на релиз без identity успешен" 0 "$UPDATE_RC"
 expect_eq "возвращён прежний тег" v20261204-e4e5f6a "$(active)"
@@ -506,7 +527,7 @@ expect_contains "флаги нового транспорта отключены
 expect_contains "возвращён транспорт прежнего релиза" "reverse_proxy 127.0.0.1:8081" "$(cat "$ROOT/caddy/mytpu.caddy")"
 
 echo "== сценарий 16: откат между новыми релизами восстанавливает прежнее окружение"
-printf '\nMYTPU_GATEWAY_TLS_ENABLED=false\nMYTPU_IDENTITY_ENABLED=false\n' >> "$ROOT/config/server.env"
+printf '\nMYTPU_GATEWAY_TLS_ENABLED=false\nMYTPU_IDENTITY_ENABLED=false\nMYTPU_CHAT_SESSION_ENABLED=false\n' >> "$ROOT/config/server.env"
 make_release v20261204-a4e5f6b a4e5f6b with-identity
 run_update
 expect_eq "выпуск с поддержкой identity стартует в старом режиме" 0 "$UPDATE_RC"
@@ -519,6 +540,15 @@ expect_eq "откат между двумя новыми релизами усп
 expect_eq "активен предыдущий новый выпуск" v20261204-a4e5f6b "$(active)"
 expect_contains "откат восстанавливает прежний TLS-режим" "DEPLOY_GATEWAY_TLS=false" "$(cat "$ROOT/state/compose.env")"
 expect_contains "откат закрывает маршруты identity" "ok: вход выключен (404)" "$(cat "$ROOT/update.log")"
+
+echo "== сценарий 17: публичный чат без способа авторизации блокирует обновление"
+new_scenario chat-auth
+make_release v20261206-c4e5f6b c4e5f6b
+printf ' \t\n' > "$ROOT/config/secrets/assistant_client_key"
+run_update
+[ "$UPDATE_RC" -ne 0 ] && ok "пуск без авторизации отклонён" || bad "конфигурация без авторизации принята"
+expect_contains "причина отказа названа" "для публичного чата нужен непустой assistant_client_key" "$(cat "$ROOT/update.log")"
+expect_eq "контейнеры не поднимались" 0 "$(compose_ups)"
 
 echo
 if [ "$FAIL" -ne 0 ]; then

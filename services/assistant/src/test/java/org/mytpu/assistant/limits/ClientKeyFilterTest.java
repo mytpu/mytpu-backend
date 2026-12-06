@@ -19,8 +19,14 @@ class ClientKeyFilterTest {
     private final JsonMapper json = new JsonMapper();
 
     @Test
+    void requiresAnAuthenticationMethodWhenConfigured() {
+        assertThatThrownBy(() -> new ClientKeyFilter(" ", "", "", true, errors, json))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void allowsOnlySameOriginCookiesAndMobileCredentialsOnChatRoutes() throws Exception {
-        var filter = new ClientKeyFilter("fixture", ORIGIN, IDENTITY, errors, json);
+        var filter = new ClientKeyFilter("fixture", ORIGIN, IDENTITY, true, errors, json);
         var web = new MockHttpServletRequest("POST", "/api/ai/chat/stream");
         web.setCookies(new Cookie("__Host-mytpu_session", "a".repeat(43)));
         web.addHeader("Origin", ORIGIN);
@@ -42,12 +48,12 @@ class ClientKeyFilterTest {
 
     @Test
     void keepsCurrentKeyOnlyModeAndRequiresTlsForSessionMode() throws Exception {
-        var filter = new ClientKeyFilter("fixture", "", "", errors, json);
+        var filter = new ClientKeyFilter("fixture", "", "", true, errors, json);
         var request = new MockHttpServletRequest("POST", "/api/ai/chat");
         assertThat(passes(filter, request)).isFalse();
         request.addHeader("X-Assistant-Key", "fixture");
         assertThat(passes(filter, request)).isTrue();
-        assertThatThrownBy(() -> new ClientKeyFilter("fixture", ORIGIN, "http://identity:8084", errors, json))
+        assertThatThrownBy(() -> new ClientKeyFilter("fixture", ORIGIN, "http://identity:8084", true, errors, json))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
