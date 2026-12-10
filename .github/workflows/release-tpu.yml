@@ -259,14 +259,28 @@ jobs:
       - name: Индексы из проверенных образов
         run: |
           mkdir -p build
+          # GHCR может подтвердить push раньше, чем индекс станет доступен для чтения.
+          wait_for_index() {
+            local ref="$1" digest delay
+            for delay in 0 2 4 8 16 30; do
+              if (( delay > 0 )); then sleep "$delay"; fi
+              if digest="$(timeout 20s docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')" \
+                  && [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                printf '%s\n' "$digest"
+                return 0
+              fi
+              printf 'GHCR: индекс недоступен или digest некорректен: %s (пауза %s с)\n' "$ref" "$delay" >&2
+            done
+            printf 'GHCR: индекс не подтверждён после 6 попыток: %s\n' "$ref" >&2
+            return 1
+          }
           for service in gateway rag assistant identity; do
             image="$IMAGE_PREFIX/$service"
             amd64="$(cat "verified/digests-amd64/$service.digest")"
             arm64="$(cat "verified/digests-arm64/$service.digest")"
             ref="$image:sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             docker buildx imagetools create -t "$ref" "$image@$amd64" "$image@$arm64"
-            digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}')"
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            digest="$(wait_for_index "$ref")"
             printf '%s\n' "$digest" > "build/$service.digest"
           done
 
