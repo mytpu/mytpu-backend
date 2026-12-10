@@ -43,7 +43,7 @@ final class AcademicFixtureSchema {
         return result;
     }
 
-    private static void validateRow(String resource, JsonNode row) {
+    static void validateRow(String resource, JsonNode row) {
         require(row.isObject() && text(row, "subject") && !row.path("subject").asText().isBlank(), resource);
         try {
             switch (resource) {

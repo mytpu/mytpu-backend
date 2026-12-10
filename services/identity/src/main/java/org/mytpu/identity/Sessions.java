@@ -2,6 +2,7 @@ package org.mytpu.identity;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Function;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -23,6 +24,13 @@ class Sessions {
 
     record Verified(OAuthProvider.Profile profile, String applicationId) {}
 
+    record AcademicCredentials(String ownerId, String accessToken) {
+        @Override
+        public String toString() {
+            return "AcademicCredentials";
+        }
+    }
+
     private static final class Session {
         final Verified verified;
         final boolean mobile;
@@ -42,12 +50,22 @@ class Sessions {
     }
 
     Verified verify(String id, boolean mobile) {
+        return verified(id, mobile, null, session -> session.verified);
+    }
+
+    AcademicCredentials academicCredentials(String id, boolean mobile, String applicationId) {
+        return verified(id, mobile, applicationId,
+                session -> new AcademicCredentials(session.verified.profile().id(), session.tokens.access()));
+    }
+
+    private <T> T verified(String id, boolean mobile, String applicationId, Function<Session, T> result) {
         Session session = lookup(id, mobile);
         if (session == null) {
             return null;
         }
         synchronized (session) {
-            if (lookup(id, mobile) != session) {
+            if (lookup(id, mobile) != session
+                    || (applicationId != null && !applicationId.equals(session.verified.applicationId()))) {
                 return null;
             }
             if (!session.tokens.expiresAt().isAfter(Instant.now())) {
@@ -61,7 +79,7 @@ class Sessions {
                     return null;
                 }
             }
-            return lookup(id, mobile) == session ? session.verified : null;
+            return lookup(id, mobile) == session ? result.apply(session) : null;
         }
     }
 

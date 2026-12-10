@@ -1,0 +1,29 @@
+# Подключается как /etc/mytpu/academic-routes/academic.caddy после проверки учебного API.
+@academic path /api/ai/academic/schedule /api/ai/academic/attendance /api/ai/academic/grades
+handle @academic {
+	route {
+		forward_auth https://127.0.0.1:8084 {
+			uri /api/auth/session
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 3s
+				tls_server_name identity
+				tls_trust_pool file /var/lib/mytpu/gateway-ca/ca.pem
+			}
+		}
+		request_header -X-MyTPU-Session
+		request_header X-MyTPU-Session {http.request.header.Authorization}
+		uri strip_prefix /api/ai
+		rewrite * /app{uri}
+		reverse_proxy https://127.0.0.1:8081 {
+			header_up Authorization "Bearer {env.MYTPU_ACADEMIC_CLIENT_KEY}"
+			header_up -X-Forwarded-For
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 15s
+				tls_server_name gateway-core
+				tls_trust_pool file /var/lib/mytpu/gateway-ca/ca.pem
+			}
+		}
+	}
+}

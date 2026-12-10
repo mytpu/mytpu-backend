@@ -50,7 +50,7 @@ public class McpOriginFilter extends OncePerRequestFilter {
 
     static boolean isProtected(HttpServletRequest request) {
         String path = PATHS.getPathWithinApplication(request);
-        return PathRoles.isMcp(path) || PathRoles.isChat(path);
+        return PathRoles.isMcp(path) || PathRoles.isChat(path) || PathRoles.isAcademicApp(path);
     }
 
     @Override

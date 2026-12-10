@@ -214,3 +214,24 @@ sudo docker compose -f /var/lib/mytpu/state/compose.yml --env-file /var/lib/mytp
 5. Сначала проверьте TLS, `/mcp`, health, маршруты входа и статический клиент. Затем проверьте реальный вход с двух учёток, Android App Links и вопрос к модели с вызовом инструмента. При ручном откате обновлятор использует сохранённое окружение предыдущего комплекта. Держите сертификаты, конфигурацию доверия и каталог веб-сборки, которые нужны предыдущему релизу, пока возможен откат.
 
 Профили `academic-mock` и `schedule-demo` применяются на локальном стенде. Служебные TLS-маршруты на ВМ не включают учебные GET до получения контракта ТПУ. [Единая спецификация](../../specs/personal-integrations/spec.md)
+
+## Учебный API ТПУ
+
+Профиль `academic-live` обслуживает только `GET /app/academic/{resource}`. Для ввода нужны работающий вход ТПУ, проверенный `student_id` текущего пользователя, ответы трёх методов, проверенный алгоритм `sig` и тестовые учётки. Поля указываются JSON Pointer по подтверждённым примерам. Веб должен понимать `source: "tpu"`. До проверки этих условий оставьте локальные каталоги конфигурации пустыми.
+
+1. В `/etc/mytpu/academic-gateway/application.properties` задайте `spring.profiles.active=academic-live`, `GATEWAY_IDENTITY_URL=https://identity:8084` и `MYTPU_GATEWAY_ACADEMIC_MCP_CLIENT_ID` с ID отдельного серверного ключа `academic.read`. Добавьте `spring.config.import=optional:configtree:/run/secrets/,configtree:/run/academic-gateway/credentials/`.
+2. В `academic-gateway/credentials/` поместите файлы `academic_identity_key`, `tpu_academic_api_key`, `tpu_academic_signing_key` и `tpu_academic_contract`. В `academic-identity/credentials/` поместите только копию `academic_identity_key`. В `academic-identity/application.properties` задайте `identity.academic-credentials-enabled=true` и `spring.config.import=optional:configtree:/run/secrets/,configtree:/run/academic-identity/credentials/`. Доступ к файлам требуется только владельцу и UID контейнера 10001. Для `academic_identity_key` используйте отдельные 32 случайных байта в Base64URL без дополнения.
+3. Предоставьте JVM шлюза цепочку доверия к `identity` через существующий `DEPLOY_TRUSTSTORE_OPTIONS`. Проверьте TLS, выход из контейнера к `api.tpu.ru` и соответствие `IDENTITY_APPLICATION_ID` выданному ключу. Политика ключа должна разрешать только подтверждённый сетевой адрес приложения.
+4. Пересоздайте `gateway` и `identity` после заполнения смонтированных конфигов. Обновлятор пропускает уже активный тег. Используйте активные `compose.yml` и `compose.env` в `/var/lib/mytpu/state` с `docker compose --profile identity up -d --no-deps --force-recreate gateway identity`.
+5. После проверки закрытого маршрута установите `academic.Caddyfile.example` как `/etc/mytpu/academic-routes/academic.caddy`. Передайте Caddy `MYTPU_ACADEMIC_CLIENT_KEY` штатным механизмом секретов площадки и проверьте итоговый конфиг. Включайте маршрут с заполненным ключом. Убедитесь, что шлюз принимает ключ системы, выпущенный только для подтверждённого адреса прокси. На входном прокси ограничьте частоту этих GET по адресу клиента. Запустите сквозную проверку двумя тестовыми студентами в вебе и Android.
+
+Схема настроек `tpu_academic_contract`. Значения ниже обозначают селекторы из **тестовой** фикстуры, их заменяют селекторами API ТПУ. Селектор `items` может быть пустой строкой для массива в корне. Поля расписания `start` и `end` содержат местную дату и время по Томску. В `attendance.statusValues` можно задать явное соответствие значениям `present` и `absent`. Для аттестации профиль должен давать `studentId` и номер `semester`, а для расписания — подтверждённый для пользователя фильтр `scheduleRequest`.
+
+```json
+{
+  "profile": {"ownerId": "/owner", "studentId": "/student", "semester": "/semester", "scheduleRequest": "/group"},
+  "grades": {"items": "/data", "fields": {"subject": "/name", "score": "/points", "maxScore": "/limit"}},
+  "attendance": {"items": "/data", "fields": {"date": "/day", "subject": "/name", "status": "/flag"}, "statusValues": {"P": "present", "A": "absent"}},
+  "schedule": {"items": "/data", "fields": {"start": "/begin", "end": "/finish", "subject": "/name", "room": "/room"}}
+}
+```

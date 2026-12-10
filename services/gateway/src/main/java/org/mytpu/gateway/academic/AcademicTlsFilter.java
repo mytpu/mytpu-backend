@@ -17,7 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
 
 @Component
-@Profile({"academic-mock", "schedule-demo"})
+@Profile({"academic-mock", "schedule-demo", "academic-live"})
 @Order(Ordered.HIGHEST_PRECEDENCE + 5)
 class AcademicTlsFilter extends OncePerRequestFilter {
     private static final UrlPathHelper PATHS = new UrlPathHelper();
@@ -35,7 +35,7 @@ class AcademicTlsFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = PATHS.getPathWithinApplication(request);
-        return !PathRoles.isMcp(path) && !PathRoles.isChat(path);
+        return !PathRoles.isMcp(path) && !PathRoles.isChat(path) && !PathRoles.isAcademicApp(path);
     }
 
     @Override

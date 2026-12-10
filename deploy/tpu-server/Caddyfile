@@ -48,6 +48,7 @@
 	}
 
 	# Чат assistant (SSE-стриминг meta/status/delta/done)
+	import /etc/mytpu/academic-routes/*.caddy
 	handle /api/ai/* {
 		request_body {
 			max_size 2MB

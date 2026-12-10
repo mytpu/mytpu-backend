@@ -7,17 +7,21 @@ import org.mytpu.tool.api.Integration;
 import org.mytpu.tool.api.ScopeInfo;
 import org.mytpu.tool.api.Tool;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("academic-mock")
+@Profile({"academic-mock", "academic-live"})
 class AcademicMockIntegration implements Integration {
     static final String SCOPE = "academic.read";
 
     private final Messages messages;
+    private final String titleKey;
 
-    AcademicMockIntegration(Messages messages) {
+    AcademicMockIntegration(Messages messages, Environment environment) {
         this.messages = messages;
+        titleKey = environment.matchesProfiles("academic-live & !academic-mock")
+                ? "scope.academic.read.title" : "integration.academic.mock.title";
     }
 
     @Override
@@ -27,7 +31,7 @@ class AcademicMockIntegration implements Integration {
 
     @Override
     public String title() {
-        return messages.text("integration.academic.mock.title");
+        return messages.text(titleKey);
     }
 
     @Override

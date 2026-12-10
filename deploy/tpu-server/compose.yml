@@ -107,6 +107,7 @@ services:
     <<: *spring-hardening
     image: ${GATEWAY_IMAGE:?GATEWAY_IMAGE — digest образа gateway из манифеста релиза}
     environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/run/academic-gateway/
       RAG_URL: http://rag:8080
       SERVER_SSL_ENABLED: ${DEPLOY_GATEWAY_TLS:-false}
       SERVER_SSL_CERTIFICATE: file:/run/gateway-tls/fullchain.pem
@@ -121,11 +122,13 @@ services:
       # Проверка страны ключа: на стенде включена (без файла базы шлюз не стартует), в смоуке CI выключена
       KEY_GEO_ENABLED: ${KEY_GEO_ENABLED:-true}
       # Живых данных в куче немного (кэш ограничен 32 МБ): потолок 40 % лимита
-      JDK_JAVA_OPTIONS: "-XX:MaxRAMPercentage=40"
+      JDK_JAVA_OPTIONS: "-XX:MaxRAMPercentage=40 ${DEPLOY_TRUSTSTORE_OPTIONS:-}"
     secrets: [gateway_db_password, rag_internal_key, gateway_audit_key, connector_vault_key, rag_admin_key, key_alert_webhook]
     volumes:
       - ${GEO_DB_HOST_DIR:?GEO_DB_HOST_DIR — каталог базы стран в server.env}:/geo:ro
       - ${MYTPU_CONFIG_DIR:-/etc/mytpu}/gateway-tls:/run/gateway-tls:ro
+      - ${MYTPU_CONFIG_DIR:-/etc/mytpu}/academic-gateway:/run/academic-gateway:ro
+      - ${DEPLOY_CA_DIR:-/var/lib/mytpu/gateway-ca}:/run/gateway-ca:ro
     tmpfs: ["/tmp:size=16m"]
     # 8081 — /mcp и health (за ним Caddy); 18090 — только консоль, наружу и в прокси не публикуется
     ports: ["127.0.0.1:8081:8080", "127.0.0.1:18090:8090"]
@@ -177,6 +180,7 @@ services:
     profiles: [identity]
     image: ${IDENTITY_IMAGE:-scratch}
     environment:
+      SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/run/academic-identity/
       IDENTITY_BIND: 0.0.0.0
       IDENTITY_PORT: 8084
       IDENTITY_WEB_ORIGIN: https://${MYTPU_HOST:-localhost}
@@ -190,6 +194,7 @@ services:
     secrets: [tpu_oauth_client_secret]
     volumes:
       - ${MYTPU_CONFIG_DIR:-/etc/mytpu}/identity-tls:/run/identity-tls:ro
+      - ${MYTPU_CONFIG_DIR:-/etc/mytpu}/academic-identity:/run/academic-identity:ro
     tmpfs: ["/tmp:size=16m"]
     ports: ["127.0.0.1:8084:8084"]
     networks: [edge, core]

@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -51,12 +52,7 @@ class AcademicSession {
     String requireOwner(HttpServletRequest request, String applicationId) {
         var upstream = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(5))
                 .header("Accept", "application/json");
-        String mobile = request.getHeader("X-MyTPU-Session");
-        if (mobile != null) {
-            upstream.header("Authorization", "Bearer " + requireToken(mobile));
-        } else {
-            upstream.header("Cookie", COOKIE + "=" + requireToken(cookie(request)));
-        }
+        sessionHeaders(request).forEach(upstream::header);
 
         try {
             var response = http.send(upstream.GET().build(), HttpResponse.BodyHandlers.ofString());
@@ -83,6 +79,15 @@ class AcademicSession {
             // Содержимое ответа identity и заголовки сессии не передаются в ошибку.
         }
         throw new Failure(HttpStatus.SERVICE_UNAVAILABLE, "identity_unavailable");
+    }
+
+    static Map<String, String> sessionHeaders(HttpServletRequest request) {
+        String mobile = request.getHeader("X-MyTPU-Session");
+        if (mobile != null && !mobile.isEmpty()) {
+            String token = mobile.startsWith("Bearer ") ? mobile.substring(7) : mobile;
+            return Map.of("Authorization", "Bearer " + requireToken(token));
+        }
+        return Map.of("Cookie", COOKIE + "=" + requireToken(cookie(request)));
     }
 
     private static String cookie(HttpServletRequest request) {
