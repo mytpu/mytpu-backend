@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequestMapping("/api/auth")
 class AuthController {
     private static final String BROWSER = "__Host-mytpu_login";
-    private static final String SESSION = "__Host-mytpu_session";
+    static final String SESSION = "__Host-mytpu_session";
 
     private final IdentitySettings settings;
     private final OAuthProvider provider;
@@ -184,7 +184,7 @@ class AuthController {
                 .path("/").maxAge(lifetime).build().toString();
     }
 
-    private static String bearer(String authorization) {
+    static String bearer(String authorization) {
         return authorization != null && authorization.startsWith("Bearer ") ? authorization.substring(7) : null;
     }
 

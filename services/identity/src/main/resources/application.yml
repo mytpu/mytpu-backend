@@ -1,6 +1,7 @@
 server:
   address: ${IDENTITY_BIND:127.0.0.1}
   port: ${IDENTITY_PORT:8084}
+  forward-headers-strategy: none
   error:
     include-message: never
     include-stacktrace: never

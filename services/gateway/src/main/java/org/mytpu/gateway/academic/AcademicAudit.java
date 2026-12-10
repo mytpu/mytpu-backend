@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("academic-mock")
+@Profile({"academic-mock", "academic-live"})
 final class AcademicAudit {
     private final AuditLog audit;
 
@@ -22,7 +22,7 @@ final class AcademicAudit {
             return;
         }
         switch (code) {
-            case "academic_unavailable", "identity_unavailable" ->
+            case "academic_unavailable", "identity_unavailable", "academic_timeout" ->
                     write(requestId, client, channel, AuditLog.Outcome.FAILED, code, start);
             case "academic_access_denied", "academic_resource_not_found", "invalid_arguments",
                  "rate_limited", "session_application_mismatch", "session_required" ->
