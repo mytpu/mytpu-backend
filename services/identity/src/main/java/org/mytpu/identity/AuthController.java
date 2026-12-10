@@ -55,8 +55,8 @@ class AuthController {
 
     private ResponseEntity<Void> start(String challenge) {
         String browser = AuthSecrets.generate();
-        String state = attempts.begin(browser, challenge);
-        return redirect(provider.authorize(state))
+        LoginAttempts.Started started = attempts.begin(browser, challenge);
+        return redirect(provider.authorize(started.state(), started.tpuChallenge()))
                 .header(HttpHeaders.SET_COOKIE, cookie(BROWSER, browser, LoginAttempts.LIFETIME))
                 .build();
     }
@@ -75,10 +75,10 @@ class AuthController {
             return failed(attempt);
         }
         try {
-            OAuthProvider.Tokens tokens = provider.exchange(code, state);
+            OAuthProvider.Tokens tokens = provider.exchange(code, state, attempt.tpuVerifier());
             Sessions.Identity identity = new Sessions.Identity(provider.profile(tokens), tokens, settings.applicationId());
             if (attempt.mobile()) {
-                String grant = attempts.grant(attempt.challenge(), identity);
+                String grant = attempts.grant(attempt.mobileChallenge(), identity);
                 return clearBrowser(redirect(mobileReturn(attempt, "code=" + grant))).build();
             }
             sessions.close(previous, false);
@@ -168,7 +168,7 @@ class AuthController {
     }
 
     private URI mobileReturn(LoginAttempts.Attempt attempt, String query) {
-        return URI.create(settings.mobileReturn().toASCIIString() + "?" + query + "&attempt=" + attempt.challenge());
+        return URI.create(settings.mobileReturn().toASCIIString() + "?" + query + "&attempt=" + attempt.mobileChallenge());
     }
 
     private static ResponseEntity.BodyBuilder redirect(URI target) {
