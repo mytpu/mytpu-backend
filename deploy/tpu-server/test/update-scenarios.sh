@@ -46,12 +46,23 @@ cat > "$STUBS/flock" <<'SH'
 # Настоящий flock держит блокировку на дескрипторе. Заглушка изображает «блокировку держит другой запуск»,
 # когда сценарий создаёт файл blocked: mytpu-update.sh должен в этом случае пропустить запуск
 [ -f "${STUB_DIR:?}/blocked" ] && exit 1
+if [ "$*" = "-w 120 8" ]; then
+    echo "backup lock" >> "$STUB_DIR/commands.log"
+    [ ! -f "$STUB_DIR/fail-backup-lock" ] || exit 1
+fi
 exit 0
+SH
+
+cat > "$STUBS/backup" <<'SH'
+#!/usr/bin/env bash
+echo "backup" >> "${STUB_DIR:?}/commands.log"
+[ ! -f "$STUB_DIR/fail-backup" ]
 SH
 
 cat > "$STUBS/systemctl" <<'SH'
 #!/usr/bin/env bash
 echo "systemctl $*" >> "${STUB_DIR:?}/commands.log"
+[ ! -f "$STUB_DIR/fail-reload" ]
 SH
 
 cat > "$STUBS/caddy" <<'SH'
@@ -108,7 +119,19 @@ case "${1:-}" in
                 echo "compose up file=$cfile init=$init" >> "$STUB_DIR/commands.log"
                 # Ошибка запуска нового релиза
                 if [ -f "$STUB_DIR/fail-up" ]; then echo "container failed" >&2; exit 1; fi
-                cp "$envfile" "$STUB_DIR/../.http-compose.env"
+                root="$STUB_DIR/.."
+                [ -f "$root/state/deployment-pending" ] && [ -f "$root/monitor/maintenance-cd.json" ] || {
+                    echo "switch without guard" >&2; exit 1;
+                }
+                echo "guards present" >> "$STUB_DIR/commands.log"
+                if [ -f "$STUB_DIR/kill-updater" ]; then
+                    kill -KILL "$PPID"
+                    exit 1
+                fi
+                cp "$envfile" "$root/.http-compose.env"
+                if [[ "$envfile" != *"/.update."* ]]; then
+                    rm -f "$STUB_DIR/health-once" "$STUB_DIR/routes-once"
+                fi
                 exit 0 ;;
             *" exec "*)
                 # rag_health спрашивает actuator изнутри контейнера — отвечаем как живой сервис
@@ -154,8 +177,9 @@ esac
 
 health="ok"
 [ -f "$STUB_DIR/health" ] && health="$(cat "$STUB_DIR/health")"
+[ ! -f "$STUB_DIR/health-once" ] || health=fail
 # Режим «маршруты не проходят»: health отвечает UP, остальные маршруты — 500 (сбой после переключения)
-if [ -f "$STUB_DIR/routes" ]; then
+if [ -f "$STUB_DIR/routes" ] || [ -f "$STUB_DIR/routes-once" ]; then
     case "$url" in
         *"/actuator/health") : ;;
         *)
@@ -247,7 +271,10 @@ run_update() { # run_update [аргументы] → код возврата в 
         export MYTPU_LOCK_CMD="$STUBS/flock"
         export MYTPU_CADDY_FILE="$ROOT/caddy/mytpu.caddy"
         export MYTPU_MAIN_CADDYFILE="$ROOT/caddy/Caddyfile"
-        export MYTPU_CADDY_RELOAD="true"
+        export MYTPU_CADDY_RELOAD="systemctl reload caddy"
+        export MYTPU_MONITOR_DIR="$ROOT/monitor"
+        export MYTPU_BACKUP_SCRIPT="$STUBS/backup"
+        export MYTPU_BACKUP_LOCK="$ROOT/state/backup.lock"
         export DEPLOY_GATEWAY_TLS=false
         export GATEWAY_IMAGE=ambient-test
         bash "$TPU/mytpu-update.sh" "$@"
@@ -381,7 +408,7 @@ make_release v20261129-eeeeeee eeeeeee
 caddy_before="$(cat "$ROOT/caddy/mytpu.caddy")"
 env_before="$(cat "$ROOT/state/compose.env")"
 printf 'старый конфиг\n' > "$ROOT/state/caddyfile.previous"
-echo fail > "$ROOT/stub/health"              # новый контейнер не отвечает UP
+touch "$ROOT/stub/health-once"               # только новый контейнер не отвечает UP
 run_update
 [ "$UPDATE_RC" -ne 0 ] && ok "запуск завершился ошибкой" || bad "запуск не заметил нездоровый контейнер"
 expect_contains "журнал: откат выполнен" "ОТКАТ" "$(cat "$ROOT/update.log")"
@@ -418,7 +445,7 @@ echo
 echo "== сценарий 10: сбой после изменения Caddy — откат возвращает прежние файлы"
 make_release v20261202-a1b2c3d a1b2c3d
 caddy_before="$(cat "$ROOT/caddy/mytpu.caddy" 2>/dev/null || true)"
-echo fail > "$ROOT/stub/routes"            # маршруты после переключения не проходят
+touch "$ROOT/stub/routes-once"             # маршруты нового комплекта не проходят
 run_update
 [ "$UPDATE_RC" -ne 0 ] && ok "запуск завершился ошибкой" || bad "запуск не заметил плохие маршруты"
 expect_contains "журнал: откат выполнен" "ОТКАТ" "$(cat "$ROOT/update.log")"
@@ -431,7 +458,7 @@ echo "== сценарий 11: ручной откат пишет версию т
 make_release v20261203-b2c3d4e b2c3d4e
 run_update
 expect_eq "обновление до версии перед ручным откатом" 0 "$UPDATE_RC"
-echo fail > "$ROOT/stub/routes"
+touch "$ROOT/stub/routes-once"
 run_update --rollback
 [ "$UPDATE_RC" -ne 0 ] && ok "откат с плохими маршрутами завершился ошибкой" || bad "откат принял плохие маршруты"
 expect_eq "активная версия не переписана" "v20261203-b2c3d4e" "$(active)"
@@ -506,6 +533,9 @@ run_update
 expect_eq "поднимался только новый комплект" "$((before + 1))" "$(compose_ups)"
 expect_contains "автоматический откат без авторизации заблокирован" "предыдущий комплект без авторизации чата" "$(cat "$ROOT/update.log")"
 rm -f "$ROOT/stub/routes"
+[ -f "$ROOT/state/recovery-required" ] && ok "опасный откат оставляет аварийный маркер" || bad "потерян аварийный маркер"
+# Эмулируем решение администратора после проверки (только внутри фикстуры).
+rm -f "$ROOT/state/recovery-required" "$ROOT/state/deployment-pending"
 run_update
 expect_eq "новый комплект поднялся" 0 "$UPDATE_RC"
 expect_eq "активен новый тег" v20261204-f4e5f6a "$(active)"
@@ -549,6 +579,148 @@ run_update
 [ "$UPDATE_RC" -ne 0 ] && ok "пуск без авторизации отклонён" || bad "конфигурация без авторизации принята"
 expect_contains "причина отказа названа" "для публичного чата нужен непустой assistant_client_key" "$(cat "$ROOT/update.log")"
 expect_eq "контейнеры не поднимались" 0 "$(compose_ups)"
+
+
+echo "== сценарий 18: резервная копия, lock и maintenance"
+new_scenario guards
+make_release v20261209-1111111 1111111 with-identity
+run_update
+expect_eq "первичный запуск проходит без бэкапа" 0 "$UPDATE_RC"
+if grep -qx backup "$ROOT/stub/commands.log"; then bad "новая БД прошла через бэкап"; else ok "новая БД не требует бэкапа"; fi
+make_release v20261210-2222222 2222222 with-identity
+before="$(compose_ups)"
+touch "$ROOT/stub/fail-backup"
+run_update
+expect_contains "ошибка копии блокирует обновление" "ошибка бэкапа" "$(cat "$ROOT/update.log")"
+expect_eq "стек не переключался при ошибке бэкапа" "$before" "$(compose_ups)"
+[ ! -e "$ROOT/state/deployment-pending" ] && ok "маркер до начала не ставится" || bad "есть ранний маркер"
+rm "$ROOT/stub/fail-backup"
+touch "$ROOT/stub/fail-backup-lock"
+run_update
+expect_contains "занятый lock блокирует обновление" "резервирование занято" "$(cat "$ROOT/update.log")"
+expect_eq "стек не переключался при занятом lock" "$before" "$(compose_ups)"
+rm "$ROOT/stub/fail-backup-lock"
+: > "$ROOT/stub/commands.log"
+run_update
+expect_eq "после успешной копии обновление прошло" 0 "$UPDATE_RC"
+order="$(grep -Ex 'backup|backup lock|guards present' "$ROOT/stub/commands.log")"
+expect_eq "копия → lock → маркеры присутствуют при запуске" $'backup
+backup lock
+guards present' "$order"
+[ ! -e "$ROOT/state/deployment-pending" ] && [ ! -e "$ROOT/monitor/maintenance-cd.json" ] \
+    && ok "после успеха маркеры сняты" || bad "остались маркеры"
+
+echo "== сценарий 19: новый режим на том же теге, TLS preflight, настройки откатываются"
+env_before="$(cat "$ROOT/state/compose.env")"
+caddy_before="$(cat "$ROOT/caddy/mytpu.caddy")"
+prev_before="$(cat "$ROOT/state/previous")"
+prev_env_before="$(cat "$ROOT/state/previous.env")"
+cat >> "$ROOT/config/server.env" <<'ENV'
+MYTPU_GATEWAY_TLS_ENABLED=true
+MYTPU_IDENTITY_ENABLED=true
+MYTPU_CHAT_SESSION_ENABLED=true
+TPU_OAUTH_CLIENT_ID=mytpu-test
+IDENTITY_APPLICATION_ID=cli_test
+IDENTITY_MOBILE_RETURN=https://android.example.invalid/auth/return
+ENV
+before="$(compose_ups)"
+run_update --apply-settings
+expect_contains "недостающие TLS-файлы отклонены" "нет файла для TLS" "$(cat "$ROOT/update.log")"
+expect_eq "без сертификатов стек не трогали" "$before" "$(compose_ups)"
+mkdir -p "$ROOT/web"
+printf '<html>fixture</html>' > "$ROOT/web/index.html"
+printf 'fixture' > "$ROOT/config/secrets/tpu_oauth_client_secret"
+printf 'fixture' > "$ROOT/gateway-ca/truststore.jks"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=fixture-ca \
+    -keyout "$ROOT/ca.key" -out "$ROOT/gateway-ca/ca.pem" >/dev/null 2>&1
+issue_cert() {
+    local dir="$1" name="$2"
+    openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$name" \
+        -addext "subjectAltName=DNS:$name" -keyout "$dir/privkey.pem" -out "$ROOT/tls.csr" >/dev/null 2>&1
+    openssl x509 -req -in "$ROOT/tls.csr" -CA "$ROOT/gateway-ca/ca.pem" -CAkey "$ROOT/ca.key" \
+        -CAcreateserial -days 2 -copy_extensions copy -out "$dir/fullchain.pem" >/dev/null 2>&1
+}
+issue_cert "$ROOT/config/gateway-tls" gateway-core
+issue_cert "$ROOT/config/identity-tls" wrong-identity
+run_update --apply-settings
+expect_contains "TLS для чужого имени отклонён" "недействительная TLS-цепочка или имя identity" "$(cat "$ROOT/update.log")"
+expect_eq "неправильное имя не дошло до Compose up" "$before" "$(compose_ups)"
+issue_cert "$ROOT/config/identity-tls" identity
+cp "$ROOT/config/identity-tls/privkey.pem" "$ROOT/identity.key"
+cp "$ROOT/config/gateway-tls/privkey.pem" "$ROOT/config/identity-tls/privkey.pem"
+run_update --apply-settings
+expect_contains "несовпадающий приватный ключ отклонён" "TLS-ключ не соответствует сертификату identity" "$(cat "$ROOT/update.log")"
+mv "$ROOT/identity.key" "$ROOT/config/identity-tls/privkey.pem"
+touch "$ROOT/stub/routes-once"
+run_update --apply-settings
+[ "$UPDATE_RC" -ne 0 ] && ok "отказ маршрута вернул ошибку" || bad "отказ маршрута прошёл"
+expect_contains "откат того же тега проверил здоровье" "ОТКАТ: v20261210-2222222 поднят" "$(cat "$ROOT/update.log")"
+expect_eq "прошлое compose.env восстановлено" "$env_before" "$(cat "$ROOT/state/compose.env")"
+expect_eq "прошлый Caddyfile восстановлен" "$caddy_before" "$(cat "$ROOT/caddy/mytpu.caddy")"
+[ ! -e "$ROOT/state/deployment-pending" ] && [ ! -e "$ROOT/monitor/maintenance-cd.json" ] \
+    && ok "успешное восстановление снимает маркеры" || bad "успешное восстановление оставило маркеры"
+before_pull="$(grep -c 'docker pull' "$ROOT/stub/commands.log")"
+cp "$ROOT/config/server.env" "$ROOT/server.env.before"
+echo MYTPU_PGDATA_VOLUME=wrong-volume >> "$ROOT/config/server.env"
+run_update --apply-settings
+expect_contains "смена тома БД заблокирована" "нельзя менять MYTPU_PGDATA_VOLUME" "$(cat "$ROOT/update.log")"
+mv "$ROOT/server.env.before" "$ROOT/config/server.env"
+run_update --apply-settings
+expect_eq "TLS/Identity включены на установленном теге" 0 "$UPDATE_RC"
+expect_eq "тег не изменился" v20261210-2222222 "$(active)"
+expect_eq "указатель отката сохранён" "$prev_before" "$(cat "$ROOT/state/previous")"
+expect_eq "окружение отката сохранено" "$prev_env_before" "$(cat "$ROOT/state/previous.env")"
+expect_contains "включён Identity" "DEPLOY_IDENTITY=true" "$(cat "$ROOT/state/compose.env")"
+expect_contains "для Caddy включён TLS" "tls_server_name gateway-core" "$(cat "$ROOT/caddy/mytpu.caddy")"
+expect_eq "образы для того же тега не скачивались" "$before_pull" "$(grep -c 'docker pull' "$ROOT/stub/commands.log")"
+before="$(compose_ups)"
+run_update --apply-settings
+expect_eq "повтор тех же настроек успешен" 0 "$UPDATE_RC"
+expect_eq "повтор не трогает контейнеры" "$before" "$(compose_ups)"
+run_update --rollback
+expect_eq "откат тега после применения настроек успешен" 0 "$UPDATE_RC"
+expect_eq "вернулся предыдущий тег" "$prev_before" "$(active)"
+expect_contains "восстановлен предыдущий TLS-режим" "DEPLOY_GATEWAY_TLS=false" "$(cat "$ROOT/state/compose.env")"
+
+echo "== сценарий 20: неудачный reload и отказ восстановления, маркеры блокируют переключение"
+make_release v20261210-3333333 3333333 with-identity
+touch "$ROOT/stub/fail-reload"
+run_update
+[ "$UPDATE_RC" -ne 0 ] && ok "сбой перечитывания виден" || bad "сбой перечитывания скрыт"
+expect_contains "сбой восстановления Caddy виден" "Caddy не перечитал прежний конфиг" "$(cat "$ROOT/update.log")"
+[ -f "$ROOT/state/recovery-required" ] && [ -f "$ROOT/state/deployment-pending" ] \
+    && ok "оба аварийных маркера сохранены" || bad "пропал аварийный маркер"
+attempt="$(sed -n 's/^attempt=//p' "$ROOT/state/recovery-required")"
+[ -f "$attempt/active/compose.env" ] && [ -f "$attempt/caddyfile.previous" ] \
+    && ok "файлы диагностики сохранены" || bad "снимок состояния не сохранён"
+[ ! -f "$ROOT/monitor/maintenance-cd.json" ] && ok "авария не умалчивает мониторинг" || bad "maintenance не снят"
+rm "$ROOT/stub/fail-reload"
+before="$(compose_ups)"
+for mode in --apply-settings --rollback --config; do
+    run_update "$mode"
+    expect_contains "$mode заблокирован в аварийном состоянии" "Аварийное восстановление не подтверждено" "$(cat "$ROOT/update.log")"
+done
+run_update --check
+expect_eq "чтение статуса не блокируется" 0 "$UPDATE_RC"
+rm "$ROOT/state/recovery-required"
+run_update
+expect_contains "маркер прерванного запуска сам по себе блокирует CD" "предыдущее переключение требует проверки" "$(cat "$ROOT/update.log")"
+expect_eq "заблокированные команды не трогали стек" "$before" "$(compose_ups)"
+
+echo "== сценарий 21: SIGKILL не оставляет возможность молча переключиться повторно"
+new_scenario hard-stop
+make_release v20261210-4444444 4444444
+touch "$ROOT/stub/kill-updater"
+run_update
+expect_eq "внешний SIGKILL снял процесс" 137 "$UPDATE_RC"
+[ -f "$ROOT/state/deployment-pending" ] && ok "маркер пережил SIGKILL" || bad "маркер пропал после SIGKILL"
+deadline="$(python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print(p["until"] - p["start"])' "$ROOT/monitor/maintenance-cd.json" 2>/dev/null || true)"
+expect_eq "оставшийся maintenance истечёт через час" 3600 "$deadline"
+rm "$ROOT/stub/kill-updater"
+before="$(compose_ups)"
+run_update
+expect_contains "повтор после SIGKILL заблокирован" "предыдущее переключение требует проверки" "$(cat "$ROOT/update.log")"
+expect_eq "повтор не запускал контейнеры" "$before" "$(compose_ups)"
 
 echo
 if [ "$FAIL" -ne 0 ]; then
