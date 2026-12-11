@@ -1,10 +1,14 @@
 package org.mytpu.gateway.academic;
 
+import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import tools.jackson.core.JsonPointer;
 import tools.jackson.databind.JsonNode;
@@ -18,8 +22,14 @@ final class TpuAcademicContract {
             "attendance", List.of("date", "subject", "status"),
             "schedule", List.of("start", "end", "subject", "room"));
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
+    private static final Pattern SAFE_PATH = Pattern.compile("^/[A-Za-z0-9/_-]+$");
 
     private final JsonNode config;
+    private final String studyInfoPath;
+    private final String schedulePath;
+    private final String gradesMode;
+    private final String attendanceMode;
+    private final boolean optionalRoom;
 
     TpuAcademicContract(String config, JsonMapper json) {
         try {
@@ -27,17 +37,50 @@ final class TpuAcademicContract {
             if (this.config == null || !this.config.isObject()) {
                 throw new IllegalArgumentException("Ожидается объект учебного контракта");
             }
-            for (String field : List.of("ownerId", "studentId", "semester", "scheduleRequest")) {
-                pointer(this.config.path("profile"), field);
+            var profile = this.config.path("profile");
+            this.studyInfoPath = optionalPath(profile, "studyInfoPath");
+            pointer(profile, "ownerId");
+            pointer(profile, "studentId");
+            pointer(profile, "semester");
+
+            var scheduleSection = this.config.path("schedule");
+            this.schedulePath = optionalPath(scheduleSection, "path");
+            this.optionalRoom = scheduleSection.path("optionalRoom").asBoolean(false);
+            if (this.schedulePath == null) {
+                pointer(profile, "scheduleRequest");
             }
-            FIELDS.forEach((resource, fields) -> {
-                var section = this.config.path(resource);
-                pointer(section, "items");
-                fields.forEach(field -> pointer(section.path("fields"), field));
-            });
+            pointer(scheduleSection, "items");
+            FIELDS.get("schedule").forEach(field -> pointer(scheduleSection.path("fields"), field));
+
+            var gradesSection = this.config.path("grades");
+            this.gradesMode = mode(gradesSection, "fields", "tpu_checkpoints");
+            pointer(gradesSection, "items");
+            if ("tpu_checkpoints".equals(this.gradesMode)) {
+                pointer(gradesSection.path("fields"), "subject");
+                pointer(gradesSection, "checkpoints");
+                pointer(gradesSection, "checkpointScore");
+                pointer(gradesSection, "checkpointLimit");
+            } else {
+                FIELDS.get("grades").forEach(field -> pointer(gradesSection.path("fields"), field));
+            }
+
+            var attendanceSection = this.config.path("attendance");
+            this.attendanceMode = mode(attendanceSection, "fields", "empty");
+            if ("fields".equals(this.attendanceMode)) {
+                pointer(attendanceSection, "items");
+                FIELDS.get("attendance").forEach(field -> pointer(attendanceSection.path("fields"), field));
+            }
         } catch (IllegalArgumentException | tools.jackson.core.JacksonException failure) {
             throw new IllegalStateException("Для academic-live требуется согласованный контракт TPU_ACADEMIC_CONTRACT");
         }
+    }
+
+    String studyInfoPath() {
+        return studyInfoPath;
+    }
+
+    String schedulePath() {
+        return schedulePath;
     }
 
     String profileValue(JsonNode profile, String field) {
@@ -47,28 +90,105 @@ final class TpuAcademicContract {
         return text;
     }
 
+    String optionalProfileValue(JsonNode source, String field) {
+        var value = source.at(pointer(config.path("profile"), field));
+        if (value.isMissingNode() || value.isNull()) return null;
+        String text = value.isString() || value.isIntegralNumber() ? value.asText() : "";
+        if (text.length() > 128) throw AcademicJsonTransport.unavailable();
+        return text.isBlank() ? null : text;
+    }
+
     JsonNode items(String resource, JsonNode response) {
         var section = config.path(resource);
+        if ("attendance".equals(resource) && "empty".equals(attendanceMode)) {
+            return JsonNodeFactory.instance.arrayNode();
+        }
         var items = response.at(pointer(section, "items"));
         if (!items.isArray() || items.size() > 1500) throw AcademicJsonTransport.unavailable();
-        var result = JsonNodeFactory.instance.arrayNode();
+        if ("grades".equals(resource) && "tpu_checkpoints".equals(gradesMode)) {
+            return checkpointGrades(section, items);
+        }
+
+        List<ObjectNode> rows = new ArrayList<>();
         for (var item : items) {
             var projected = JsonNodeFactory.instance.objectNode();
             for (String field : FIELDS.get(resource)) {
                 var value = item.at(pointer(section.path("fields"), field));
-                if (value.isMissingNode() || value.isNull() || (value.isString() && value.asText().length() > 512)) {
+                if (value.isMissingNode() || value.isNull()) {
+                    if ("schedule".equals(resource) && "room".equals(field) && optionalRoom) {
+                        projected.put(field, "");
+                        continue;
+                    }
+                    throw AcademicJsonTransport.unavailable();
+                }
+                if (value.isString() && value.asText().length() > 512) {
                     throw AcademicJsonTransport.unavailable();
                 }
                 projected.set(field, value);
             }
             try {
-                if (resource.equals("schedule")) normalizeSchedule(projected);
-                if (resource.equals("attendance")) normalizeAttendance(section, projected);
+                if ("schedule".equals(resource)) normalizeSchedule(projected);
+                if ("attendance".equals(resource)) normalizeAttendance(section, projected);
                 AcademicFixtureSchema.validateRow(resource, projected);
             } catch (IllegalStateException | DateTimeParseException failure) {
                 throw AcademicJsonTransport.unavailable();
             }
-            result.add(projected);
+            rows.add(projected);
+        }
+        if ("schedule".equals(resource)) {
+            rows.sort(Comparator.comparing((ObjectNode r) -> DayOfWeek.valueOf(r.path("dayOfWeek").asText()))
+                    .thenComparing(r -> r.path("start").asText()));
+        }
+        var result = JsonNodeFactory.instance.arrayNode();
+        rows.forEach(result::add);
+        return result;
+    }
+
+    private static JsonNode checkpointGrades(JsonNode section, JsonNode items) {
+        var subjectPtr = pointer(section.path("fields"), "subject");
+        var checkpointsPtr = pointer(section, "checkpoints");
+        var scorePtr = pointer(section, "checkpointScore");
+        var limitPtr = pointer(section, "checkpointLimit");
+        var result = JsonNodeFactory.instance.arrayNode();
+        for (var item : items) {
+            var subjectNode = item.at(subjectPtr);
+            String subject = subjectNode.isString() ? subjectNode.asText().strip() : "";
+            if (subject.isBlank() || subject.length() > 512) {
+                throw AcademicJsonTransport.unavailable();
+            }
+            var checkpoints = item.at(checkpointsPtr);
+            if (!checkpoints.isArray()) {
+                throw AcademicJsonTransport.unavailable();
+            }
+            double totalScore = 0.0;
+            long totalLimit = 0L;
+            for (var cp : checkpoints) {
+                var limitNode = cp.at(limitPtr);
+                if (!limitNode.isNumber()) continue;
+                int limit = limitNode.asInt(0);
+                if (limit <= 0) continue;
+                var scoreNode = cp.at(scorePtr);
+                double score = scoreNode.isNumber() ? scoreNode.asDouble(0.0) : 0.0;
+                if (!Double.isFinite(score) || score < 0.0) {
+                    throw AcademicJsonTransport.unavailable();
+                }
+                totalScore += score;
+                totalLimit += limit;
+            }
+            if (totalLimit > 0 && totalLimit <= Integer.MAX_VALUE) {
+                int maxScore = (int) totalLimit;
+                int score = (int) Math.min(maxScore, Math.max(0L, Math.round(totalScore)));
+                var projected = JsonNodeFactory.instance.objectNode();
+                projected.put("subject", subject);
+                projected.put("score", score);
+                projected.put("maxScore", maxScore);
+                try {
+                    AcademicFixtureSchema.validateRow("grades", projected);
+                } catch (IllegalStateException failure) {
+                    throw AcademicJsonTransport.unavailable();
+                }
+                result.add(projected);
+            }
         }
         return result;
     }
@@ -85,6 +205,29 @@ final class TpuAcademicContract {
     private static void normalizeAttendance(JsonNode section, ObjectNode row) {
         var configured = section.path("statusValues").path(row.path("status").asText());
         if (configured.isString()) row.put("status", configured.asText());
+    }
+
+    private static String mode(JsonNode section, String defaultMode, String altMode) {
+        var node = section.path("mode");
+        if (node.isMissingNode() || node.isNull()) return defaultMode;
+        if (!node.isString()) throw new IllegalArgumentException("Некорректный режим учебного контракта");
+        String value = node.asText();
+        if (!value.equals(defaultMode) && !value.equals(altMode)) {
+            throw new IllegalArgumentException("Неизвестный режим учебного контракта");
+        }
+        return value;
+    }
+
+    private static String optionalPath(JsonNode section, String name) {
+        var node = section.path(name);
+        if (node.isMissingNode() || node.isNull()) return null;
+        if (!node.isString()) throw new IllegalArgumentException("Некорректный путь учебного контракта");
+        String path = node.asText();
+        if (path.isBlank()) return null;
+        if (path.length() > 128 || path.contains("..") || path.contains("//") || !SAFE_PATH.matcher(path).matches()) {
+            throw new IllegalArgumentException("Недопустимый путь учебного контракта");
+        }
+        return path;
     }
 
     private static JsonPointer pointer(JsonNode section, String name) {
