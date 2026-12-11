@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @Component
 @Profile("academic-live & !academic-mock")
@@ -85,15 +86,36 @@ class TpuAcademicClient {
         if (!owner.equals(contract.profileValue(profile, "ownerId"))) {
             throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
         }
-        var parameters = resource.equals("schedule") ? schedule(profile) : Map.of(
-                "student_id", positiveId(contract.profileValue(profile, "studentId")),
-                "semester", positiveId(contract.profileValue(profile, "semester")));
-        JsonNode items = contract.items(resource, get(path, token, parameters));
+        JsonNode items = fetchResource(resource, token, profile);
         var active = transport.request(identitySessionEndpoint, "GET", AcademicSession.sessionHeaders(request));
         if (!owner.equals(active.path("id").asText(null)) || !application.equals(active.path("applicationId").asText(null))) {
             throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
         }
         return new AcademicMockData.Answer("tpu", items);
+    }
+
+    private JsonNode fetchResource(String resource, String token, JsonNode profile) {
+        if ("schedule".equals(resource)) {
+            if (contract.schedulePath() != null) {
+                return contract.items("schedule", get(contract.schedulePath(), token, Map.of()));
+            }
+            return contract.items("schedule", get(PATHS.get("schedule"), token, schedule(profile)));
+        }
+        String studentId;
+        String semester;
+        if (contract.studyInfoPath() != null) {
+            JsonNode studyInfo = get(contract.studyInfoPath(), token, Map.of());
+            studentId = contract.optionalProfileValue(studyInfo, "studentId");
+            semester = contract.optionalProfileValue(studyInfo, "semester");
+            if (studentId == null || semester == null) {
+                return JsonNodeFactory.instance.arrayNode();
+            }
+        } else {
+            studentId = contract.profileValue(profile, "studentId");
+            semester = contract.profileValue(profile, "semester");
+        }
+        var parameters = Map.of("student_id", positiveId(studentId), "semester", positiveId(semester));
+        return contract.items(resource, get(PATHS.get(resource), token, parameters));
     }
 
     private Map<String, String> schedule(JsonNode profile) {
