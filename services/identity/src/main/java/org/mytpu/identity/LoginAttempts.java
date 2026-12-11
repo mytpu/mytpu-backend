@@ -4,29 +4,51 @@ import java.time.Duration;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
 import org.springframework.stereotype.Component;
 
 @Component
 class LoginAttempts {
     static final Duration LIFETIME = Duration.ofMinutes(5);
 
-    private final Cache<String, Attempt> attempts = Caffeine.newBuilder()
-            .maximumSize(10_000).expireAfterWrite(LIFETIME).build();
+    private final Cache<String, Attempt> attempts;
     private final Cache<String, MobileGrant> mobileGrants = Caffeine.newBuilder()
             .maximumSize(10_000).expireAfterWrite(Duration.ofMinutes(1)).build();
 
-    record Attempt(String browser, String challenge) {
+    LoginAttempts() {
+        this(Ticker.systemTicker());
+    }
+
+    LoginAttempts(Ticker ticker) {
+        attempts = Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(LIFETIME).ticker(ticker).build();
+    }
+
+    record Started(String state, String tpuChallenge) {
+        @Override
+        public String toString() {
+            return "Started";
+        }
+    }
+
+    // The Android challenge protects the app handoff; the independent verifier stays in Identity.
+    record Attempt(String browser, String mobileChallenge, String tpuVerifier) {
         boolean mobile() {
-            return challenge != null;
+            return mobileChallenge != null;
+        }
+
+        @Override
+        public String toString() {
+            return "Attempt";
         }
     }
 
     private record MobileGrant(String challenge, Sessions.Identity identity) {}
 
-    String begin(String browser, String challenge) {
+    Started begin(String browser, String mobileChallenge) {
         String state = AuthSecrets.generate();
-        attempts.put(state, new Attempt(browser, challenge));
-        return state;
+        String tpuVerifier = AuthSecrets.generate();
+        attempts.put(state, new Attempt(browser, mobileChallenge, tpuVerifier));
+        return new Started(state, AuthSecrets.challenge(tpuVerifier));
     }
 
     Attempt consume(String state, String browser) {

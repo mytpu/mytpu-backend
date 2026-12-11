@@ -4,9 +4,9 @@ import java.net.URI;
 import java.time.Instant;
 
 interface OAuthProvider {
-    URI authorize(String state);
+    URI authorize(String state, String tpuChallenge);
 
-    Tokens exchange(String code, String state);
+    Tokens exchange(String code, String state, String tpuVerifier);
 
     Profile profile(Tokens tokens);
 

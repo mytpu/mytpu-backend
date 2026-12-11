@@ -17,7 +17,7 @@ class MockOAuthProvider implements OAuthProvider {
             .maximumSize(10_000).expireAfterWrite(Duration.ofMinutes(1)).build();
 
     @Override
-    public URI authorize(String state) {
+    public URI authorize(String state, String tpuChallenge) {
         return URI.create("/api/auth/mock?state=" + state);
     }
 
@@ -28,7 +28,7 @@ class MockOAuthProvider implements OAuthProvider {
     }
 
     @Override
-    public Tokens exchange(String code, String state) {
+    public Tokens exchange(String code, String state, String tpuVerifier) {
         Approval approval = codes.getIfPresent(code);
         if (approval == null || !approval.state().equals(state) || !codes.asMap().remove(code, approval)) {
             throw new Failure(true);
