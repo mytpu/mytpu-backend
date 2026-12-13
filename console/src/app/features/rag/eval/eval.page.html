@@ -154,24 +154,40 @@
       </div>
 
       <div class="right-col">
-        <app-card [label]="'rag.eval.runsHistoryTitle' | t" icon="chart">
+        <app-card class="runs-card" [label]="'rag.eval.runsHistoryTitle' | t" icon="chart">
           @if (runs().length === 0) {
             <p>{{ 'rag.eval.noRuns' | t }}</p>
           } @else {
-            <div class="chart-bars-row">
-              @for (r of chartRuns(); track r.id) {
-                <div class="chart-col">
-                  <span class="bar-val" [class.is-latest]="r.id === latestRun()?.id">
-                    {{ formatScore(r.hit5) }}
-                  </span>
-                  <div
-                    class="bar-rect"
-                    [class.is-latest]="r.id === latestRun()?.id"
-                    [style.height.px]="Math.round(r.hit5 * 110)"
-                  ></div>
-                  <span class="bar-date">{{ formatShortDate(r.at) }}</span>
+            <div class="chart-plot">
+              <div class="chart-axis" aria-hidden="true">
+                <span style="bottom: 110px">1</span>
+                <span style="bottom: 55px">0,5</span>
+                <span style="bottom: 0">0</span>
+              </div>
+              <div class="chart-body">
+                <div class="chart-bars-row">
+                  <i class="grid-line" style="bottom: 110px" aria-hidden="true"></i>
+                  <i class="grid-line" style="bottom: 55px" aria-hidden="true"></i>
+                  <i class="grid-line" style="bottom: 0" aria-hidden="true"></i>
+                  @for (r of chartRuns(); track r.id) {
+                    <div class="chart-col">
+                      <span class="bar-val" [class.is-latest]="r.id === latestRun()?.id">
+                        {{ formatScore(r.hit5) }}
+                      </span>
+                      <div
+                        class="bar-rect"
+                        [class.is-latest]="r.id === latestRun()?.id"
+                        [style.height.px]="Math.round(r.hit5 * 110)"
+                      ></div>
+                    </div>
+                  }
                 </div>
-              }
+                <div class="chart-dates">
+                  @for (r of chartRuns(); track r.id) {
+                    <span>{{ formatShortDate(r.at) }}</span>
+                  }
+                </div>
+              </div>
             </div>
           }
         </app-card>

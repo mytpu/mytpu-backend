@@ -21,12 +21,16 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 3px 10px;
+      padding: 2px 10px;
       border-radius: var(--radius-pill);
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       line-height: 1.2;
       white-space: nowrap;
+      /* Сплошная обводка своего цвета, на пиксель жирнее */
+      border: 2px solid currentColor;
+      /* Текст и обводка чуть ярче: поднимаем насыщенность, не меняя светлоту */
+      filter: saturate(1.35);
     }
     .dot {
       width: 6px;
@@ -35,24 +39,25 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
       background-color: currentColor;
     }
 
+    /* Фон у статусных капсул убран: остаются только пунктирная обводка и текст */
     .badge.ok {
-      background: var(--green-soft);
+      background: transparent;
       color: var(--green-text);
     }
     .badge.info {
-      background: var(--info-soft);
+      background: transparent;
       color: var(--info-text);
     }
     .badge.warn {
-      background: var(--warn-soft);
+      background: transparent;
       color: var(--warn-text);
     }
     .badge.danger {
-      background: var(--danger-soft);
+      background: transparent;
       color: var(--danger-text);
     }
     .badge.neutral {
-      background: var(--bg-chip);
+      background: transparent;
       color: var(--text-secondary);
     }
     .badge.graphite {
