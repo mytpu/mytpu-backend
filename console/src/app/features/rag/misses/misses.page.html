@@ -49,7 +49,7 @@
                 <div class="group-head">
                   <span class="group-title">{{ g.query }}</span>
                   <span class="group-trend">{{ formatShortDate(g.lastAt) }}</span>
-                  <app-badge [kind]="g.count > 10 ? 'warn' : 'neutral'">
+            <app-badge [kind]="g.count > 10 ? 'warn' : 'neutral'" [bordered]="false">
                     {{ 'rag.overview.times' | t: { count: g.count } }}
                   </app-badge>
                 </div>
