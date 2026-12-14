@@ -72,7 +72,18 @@ public class ConnectorSecrets {
                 .param("id", connectorId).param("origin", origin).query(String.class).list());
     }
 
-    public boolean exists(String connectorId, String name) {
+    /** Секрет задан для этого origin — та же привязка, что у {@link #get} и {@link #names}. */
+    public boolean exists(String connectorId, String name, String origin) {
+        return jdbc.sql("SELECT count(*) FROM connector_secrets WHERE connector_id = :id AND name = :name AND origin = :origin")
+                .param("id", connectorId).param("name", name).param("origin", origin)
+                .query(Long.class).single() > 0;
+    }
+
+    /**
+     * Секрет с таким именем задан для какого-то origin — чтобы отличить «секрет привязан к другому адресу»
+     * от «секрет не задан вовсе». Значение здесь не читается.
+     */
+    public boolean existsElsewhere(String connectorId, String name) {
         return jdbc.sql("SELECT count(*) FROM connector_secrets WHERE connector_id = :id AND name = :name")
                 .param("id", connectorId).param("name", name).query(Long.class).single() > 0;
     }

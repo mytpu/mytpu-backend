@@ -27,6 +27,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 public class AuditAdminController {
     private static final Set<String> OUTCOMES = Set.of("ok", "needs_choice", "denied", "failed");
     private static final int MAX_CSV_ROWS = 100_000;
+    private static final int MAX_TIME = 64;
     private static final Duration DEFAULT_WINDOW = Duration.ofDays(1);
     private static final Duration MAX_WINDOW = Duration.ofDays(180);
 
@@ -89,6 +90,10 @@ public class AuditAdminController {
     }
 
     private static Instant[] window(String from, String to) {
+        // Длину проверяем до разбора: строка запроса приходит из сети и не должна решать, сколько работы у парсера
+        if ((from != null && from.length() > MAX_TIME) || (to != null && to.length() > MAX_TIME)) {
+            throw AdminException.badRequest("time_format");
+        }
         try {
             Instant end = to == null || to.isBlank() ? Instant.now() : Instant.parse(to);
             Instant start = from == null || from.isBlank() ? end.minus(DEFAULT_WINDOW) : Instant.parse(from);
