@@ -111,7 +111,8 @@ export interface SuspendedKeyInfo {
     .fact { display: flex; align-items: baseline; gap: 6px; }
     .fact dt { font-size: 12px; color: var(--text-secondary); }
     .fact dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
-    .fact code { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
+    /* Адрес — без моноширинного: в нём нули с точкой */
+    .fact code { font-family: var(--font-sans); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .alarm-desc { margin: 0; padding-left: 26px; font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
     .alarm-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 26px; }
     .keys-title { font-size: 12px; color: var(--text-secondary); }
