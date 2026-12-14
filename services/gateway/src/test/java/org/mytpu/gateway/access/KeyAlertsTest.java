@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.mytpu.gateway.connectors.SsrfGuard;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -34,6 +35,20 @@ class KeyAlertsTest {
         assertTrue(KeyAlerts.safeUrl("https://hooks.example.org/keys"));
     }
 
+    // Адрес вебхука — как у коннекторов: https на имя в интернете, а не IP-литерал и не http; петля — для отладки
+    @Test
+    void refusesAddressesThatAreNotPublicNames() {
+        assertFalse(KeyAlerts.safeUrl("http://hooks.example.org/keys"));
+        assertFalse(KeyAlerts.safeUrl("https://203.0.113.5/keys"));
+        assertFalse(KeyAlerts.safeUrl("https://10.0.0.5/keys"));
+        assertFalse(KeyAlerts.safeUrl("https://hooks.example.org:8443/keys"));
+        assertFalse(KeyAlerts.safeUrl("https://user:pass@hooks.example.org/keys"));
+        assertFalse(KeyAlerts.safeUrl("https://hooks/keys"));
+        assertTrue(KeyAlerts.safeUrl("http://127.0.0.1:8081/keys"));
+        assertTrue(KeyAlerts.safeUrl("https://127.0.0.1/keys"));
+        assertTrue(KeyAlerts.safeUrl("http://localhost:8081/keys"));
+    }
+
     @Test
     void regularWebhookReceivesTextWithoutTelegramFields() throws Exception {
         var received = new CompletableFuture<String>();
@@ -45,7 +60,7 @@ class KeyAlertsTest {
             }
         });
         server.start();
-        var alerts = new KeyAlerts(mock(JdbcClient.class), json, settings,
+        var alerts = new KeyAlerts(mock(JdbcClient.class), json, settings, new SsrfGuard(List.of()),
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/keys");
         try {
             alerts.send("demo-key", KeyEvents.DECOY_USED, null, null);
@@ -74,7 +89,8 @@ class KeyAlertsTest {
             call.<Runnable>getArgument(1).run();
             return null;
         }).when(writer).submit(any(), any());
-        var alerts = new KeyAlerts(jdbc, json, settings, "https://api.telegram.org/bot-placeholder/sendMessage");
+        var alerts = new KeyAlerts(jdbc, json, settings, new SsrfGuard(List.of()),
+                "https://api.telegram.org/bot-placeholder/sendMessage");
         var events = new KeyEvents(jdbc, writer, alerts, 20);
         var groups = new DecoyGroups(jdbc, store, events);
         try {
