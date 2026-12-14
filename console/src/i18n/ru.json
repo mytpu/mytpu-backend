@@ -514,6 +514,7 @@
       "cacheNo": "нет",
       "cacheNone": "—",
       "outcomeOk": "успешно",
+      "outcomeNeedsChoice": "нужен выбор",
       "emptyErrorsTitle": "Ошибок за сегодня нет",
       "emptyErrorsDesc": "Все 12 480 вызовов прошли успешно. Снимите фильтр «Ошибки», чтобы увидеть их.",
       "emptyErrorsAction": "Показать все вызовы",
