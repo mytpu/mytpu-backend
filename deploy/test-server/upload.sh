@@ -61,8 +61,22 @@ if [ "$FILES_ONLY" = false ]; then
         echo "Ошибка: архив $ARCHIVE не найден. Запустите сначала pack.sh." >&2
         exit 1
     fi
+    # Сумма от pack.sh: сначала сверка здесь (архив не менялся после упаковки), потом на сервере (перенос без повреждений)
+    if [ ! -f "$ARCHIVE.sha256" ]; then
+        echo "Ошибка: нет $ARCHIVE.sha256. Пересоберите архив: bash deploy/test-server/pack.sh --skip-build" >&2
+        exit 1
+    fi
+    # Git Bash и GNU/Linux по умолчанию используют разные маркеры режима в файле суммы.
+    VERIFY_ARCHIVE='sha256sum -b -- mytpu-images.tar.gz | cmp -s - <(sed "s/  mytpu-images[.]tar[.]gz$/ *mytpu-images.tar.gz/" mytpu-images.tar.gz.sha256)'
+    if ! (cd "$PACK_DIR" && bash -o pipefail -c "$VERIFY_ARCHIVE"); then
+        echo "Ошибка: контрольная сумма $ARCHIVE не совпала — архив не отправлен." >&2
+        exit 1
+    fi
     echo "==> Перенос архива образов в $REMOTE_DIR/mytpu-images.tar.gz..."
-    scp "$ARCHIVE" "$SERVER:$REMOTE_DIR/mytpu-images.tar.gz"
+    scp "$ARCHIVE" "$ARCHIVE.sha256" "$SERVER:$REMOTE_DIR/"
+    ssh -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 "$SERVER" \
+        "cd $(printf '%q' "$REMOTE_DIR") && timeout 600 bash -o pipefail -c $(printf '%q' "$VERIFY_ARCHIVE")"
+    echo "==> Контрольная сумма архива на сервере совпала."
 fi
 
 # 2. Перенос файлов конфигурации, скриптов и данных
