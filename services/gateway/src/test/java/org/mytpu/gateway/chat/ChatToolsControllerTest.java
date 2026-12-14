@@ -46,7 +46,8 @@ class ChatToolsControllerTest {
         messageSource.setUseCodeAsDefaultMessage(true);
         messages = new Messages(messageSource);
         json = JsonMapper.builder().build();
-        controller = new ChatToolsController(executor, messages, json, 65536);
+        controller = new ChatToolsController(executor, messages, json, 65536,
+                new org.mytpu.gateway.access.UserSession("", json));
 
         client = mock(ApiClient.class);
         when(client.id()).thenReturn("cli_chat");

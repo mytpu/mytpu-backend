@@ -48,13 +48,16 @@ public class ChatToolsController {
     private final Messages messages;
     private final JsonMapper json;
     private final int maxBodyBytes;
+    private final org.mytpu.gateway.access.UserSession sessions;
 
     public ChatToolsController(ToolExecutor executor, Messages messages, JsonMapper json,
-                               @Value("${mytpu.gateway.mcp.max-body-bytes:65536}") int maxBodyBytes) {
+                               @Value("${mytpu.gateway.mcp.max-body-bytes:65536}") int maxBodyBytes,
+                               org.mytpu.gateway.access.UserSession sessions) {
         this.executor = executor;
         this.messages = messages;
         this.json = json;
         this.maxBodyBytes = maxBodyBytes;
+        this.sessions = sessions;
     }
 
     @PostMapping(value = "/chat/tools/{name}", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -83,7 +86,7 @@ public class ChatToolsController {
         }
 
         CallContext context = new CallContext(
-                null,
+                sessions.userId(request).orElse(null),
                 caller.roles(),
                 caller.id(),
                 Channel.CHAT,
