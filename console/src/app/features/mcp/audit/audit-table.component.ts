@@ -44,9 +44,13 @@ import { CallRow } from './audit.model';
             @if (row.outcome === 'ok') {
               <app-badge kind="ok" [bordered]="false">{{ 'mcp.audit.outcomeOk' | t }}</app-badge>
             } @else if (row.outcome === 'failed') {
-              <app-badge kind="danger" [bordered]="false">{{ row.errorCode || 'failed' }}</app-badge>
+              <app-badge kind="danger" [bordered]="false" [attr.title]="row.errorCode">
+                {{ row.error || row.errorCode || 'failed' }}
+              </app-badge>
             } @else if (row.outcome === 'denied') {
-              <app-badge kind="warn" [bordered]="false">{{ row.errorCode || 'denied' }}</app-badge>
+              <app-badge kind="warn" [bordered]="false" [attr.title]="row.errorCode">
+                {{ row.error || row.errorCode || 'denied' }}
+              </app-badge>
             } @else {
               <app-badge kind="info" [bordered]="false">
                 {{ row.outcome === 'needs_choice' ? ('mcp.audit.outcomeNeedsChoice' | t) : row.outcome }}
