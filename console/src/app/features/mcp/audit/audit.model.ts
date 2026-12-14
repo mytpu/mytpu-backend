@@ -8,6 +8,8 @@ export interface CallRow {
   argsHash: string;
   outcome: string;
   errorCode: string;
+  /** Человеческий текст ошибки от шлюза (audit.error.*); null — показываем код. */
+  error?: string | null;
   cacheHit: boolean;
   durationMs: number;
 }
