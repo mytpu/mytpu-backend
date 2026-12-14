@@ -68,6 +68,10 @@
   color: var(--text-primary);
   font-size: 14px;
 }
+.requester-contact {
+  font-size: 12px;
+  color: var(--text-muted);
+}
 
 .requester-purpose {
   font-size: 12px;
