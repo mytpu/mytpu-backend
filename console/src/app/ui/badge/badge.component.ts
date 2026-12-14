@@ -6,7 +6,7 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
   selector: 'app-badge',
   standalone: true,
   template: `
-    <span [class]="'badge ' + kind()">
+    <span [class]="'badge ' + kind()" [class.is-flat]="!bordered()">
       @if (dot()) {
         <span class="dot"></span>
       }
@@ -32,6 +32,11 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
       /* Текст и обводка чуть ярче: поднимаем насыщенность, не меняя светлоту */
       filter: saturate(1.35);
     }
+    /* Плоский вариант — без обводки (журнал вызовов и подобные таблицы) */
+    .badge.is-flat {
+      border: 0;
+      padding: 3px 10px;
+    }
     .dot {
       width: 6px;
       height: 6px;
@@ -50,8 +55,10 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
     }
     .badge.warn {
       background: transparent;
-      color: var(--warn-text);
+      /* Ярче и оранжевее, чем токен: капсулы должны читаться как предупреждение */
+      color: #EA580C;
     }
+    :host-context(:root[data-theme='dark']) .badge.warn { color: #FB923C; }
     .badge.danger {
       background: transparent;
       color: var(--danger-text);
@@ -69,4 +76,5 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
 export class BadgeComponent {
   readonly kind = input<BadgeKind>('neutral');
   readonly dot = input<boolean>(false);
+  readonly bordered = input<boolean>(true);
 }
