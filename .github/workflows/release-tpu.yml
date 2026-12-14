@@ -120,7 +120,7 @@ jobs:
 
       - name: Node.js для сборки фронтенда
         if: matrix.arch == 'amd64'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
 
