@@ -33,7 +33,7 @@
     <div class="kv-row">
       <span class="kv-key">{{ 'mcp.requests.asks' | t }}</span>
       <span class="kv-val">
-        {{ request().kind }} — {{ 'mcp.requests.daysFormat' | t: { days: request().days } }} ·
+        {{ request().kind }} — {{ 'mcp.requests.daysFormat' | t: { days: request().days } }} —
         {{ request().networks.length ? request().networks.join(', ') : ('mcp.requests.asksNoNetworks' | t) }}
       </span>
     </div>
