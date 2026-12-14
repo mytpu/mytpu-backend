@@ -243,3 +243,14 @@ sudo docker compose -f /var/lib/mytpu/state/compose.yml --env-file /var/lib/mytp
   "schedule": {"items": "/data", "fields": {"start": "/begin", "end": "/finish", "subject": "/name", "room": "/room"}}
 }
 ```
+
+### API авторизации (необязательно)
+
+Сервис `auth` (`auth_user`) — профиль вошедшего через ТПУ пользователя (`GET /v2/auth/user`). Включается без правки
+compose: в `/etc/mytpu/academic-gateway/application.properties` добавьте `tpu_auth_api_key=<apikey приложения>` и
+`tpu_credentials_key=<43 символа Base64URL>`, в `/etc/mytpu/academic-identity/application.properties` —
+`identity.tpu-credentials-enabled=true`, а тот же `tpu_credentials_key` положите файлом в
+`/etc/mytpu/academic-identity/credentials/tpu_credentials_key` (каталог уже импортируется через
+`configtree:/run/academic-identity/credentials/`, права 0400, владелец 10001). Пересоздайте `gateway` и `identity`.
+Без ключей сервис виден в консоли как «нужен ключ». Вызов `auth_user` требует пользователя в контексте вызова:
+с мастер-ключом без сессии ТПУ шлюз отвечает `personal.user_required`.
