@@ -28,7 +28,16 @@ import org.springframework.stereotype.Component;
 public class ModelPath {
     private static final Logger log = LoggerFactory.getLogger(ModelPath.class);
 
-    public record Outcome(DirectResult result, String kind) {
+    public record Outcome(DirectResult result, String kind, List<ToolTrace.Call> calls, TokenUsage usage) {
+        public Outcome {
+            calls = calls == null ? List.of() : List.copyOf(calls);
+            usage = usage == null ? TokenUsage.ZERO : usage;
+        }
+
+        /** Для тестов и мест, где вызовы инструментов и токены не нужны. */
+        public Outcome(DirectResult result, String kind) {
+            this(result, kind, List.of(), TokenUsage.ZERO);
+        }
     }
 
     private final ModelAnswerer model;
@@ -45,26 +54,28 @@ public class ModelPath {
 
     public Outcome answer(String message, List<ConversationMessage> history, Map<String, String> slots, Route route) {
         ToolTrace trace = new ToolTrace();
-        String text;
+        ModelReply reply;
         try {
-            text = model.answer(message, history, slots, route, trace);
+            reply = model.answer(message, history, slots, route, trace);
         } catch (ModelGaveUp e) {
             log.info("model outcome={}", e.reason());
             if ("bad_arguments".equals(e.reason())) {
-                return new Outcome(templates.clarify(), "template_clarify");
+                return new Outcome(templates.clarify(), "template_clarify", trace.calls(), TokenUsage.ZERO);
             }
-            return new Outcome(fallback(route, trace), "template_" + e.reason());
+            return new Outcome(fallback(route, trace), "template_" + e.reason(), trace.calls(), TokenUsage.ZERO);
         }
+        String text = reply.text();
+        TokenUsage usage = reply.usage();
         if (trace.nothingFound()) {
-            return new Outcome(templates.notFound(), "template_not_found");
+            return new Outcome(templates.notFound(), "template_not_found", trace.calls(), usage);
         }
         Optional<String> problem = verifier.problem(text, trace, message);
         if (problem.isPresent()) {
             log.info("model outcome=rejected reason={}", problem.get());
-            return new Outcome(trace.isEmpty() ? fallback(route, trace) : templates.fromData(trace),
-                    "template_" + problem.get());
+            DirectResult result = trace.isEmpty() ? fallback(route, trace) : templates.fromData(trace);
+            return new Outcome(result, "template_" + problem.get(), trace.calls(), usage);
         }
-        return new Outcome(fromModel(text, trace), "llm");
+        return new Outcome(fromModel(text, trace), "llm", trace.calls(), usage);
     }
 
     private DirectResult fallback(Route route, ToolTrace trace) {
@@ -76,7 +87,7 @@ public class ModelPath {
             String tool = route.tools().getFirst();
             try {
                 ToolAnswer answer = tools.call(tool, Map.of("query", query));
-                trace.record(tool, answer);
+                trace.record(tool, Map.of("query", query), answer);
             } catch (ToolUnavailable e) {
                 log.info("tool={} outcome={}", tool, e.code());
                 return templates.notFound();

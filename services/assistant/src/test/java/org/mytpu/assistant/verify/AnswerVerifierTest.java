@@ -3,6 +3,7 @@ package org.mytpu.assistant.verify;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -49,7 +50,7 @@ class AnswerVerifierTest {
             "По вопросу группы 8К31 — см. расписание. | ok"})
     void checksFactsAgainstToolData(String answer, String expected) {
         ToolTrace trace = new ToolTrace();
-        trace.record("docs_search", new ToolAnswer("Нашёл в «Справки»", new JsonMapper().readTree(DATA), null,
+        trace.record("docs_search", Map.of("query", "справка"), new ToolAnswer("Нашёл в «Справки»", new JsonMapper().readTree(DATA), null,
                 true, List.of(new Source("Справки", "https://tpu.ru/students/spravki/polozhenie.pdf"))));
 
         String result = verifier.problem(answer, trace, "расписание 8К31 и справка, мой сайт my.tpu.ru").orElse("ok");
