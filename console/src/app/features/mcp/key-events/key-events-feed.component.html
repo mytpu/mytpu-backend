@@ -47,7 +47,7 @@
             <span class="time-col">{{ formatTime(e.at) }}</span>
           </td>
           <td>
-            <app-badge [kind]="badgeInfo(e.event).kind">
+            <app-badge [kind]="badgeInfo(e.event).kind" [bordered]="false">
               {{ badgeLabel(e) }}
             </app-badge>
           </td>

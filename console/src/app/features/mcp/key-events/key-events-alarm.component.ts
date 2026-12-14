@@ -55,7 +55,7 @@ export interface SuspendedKeyInfo {
           <span class="keys-title">{{ 'mcp.events.alarmSuspendedTitle' | t }}</span>
           @for (k of suspendedKeys(); track k.id) {
             <span class="key-chip">
-              <app-badge kind="danger">{{ 'mcp.events.alarmSuspendedBadge' | t }}</app-badge>
+              <app-badge kind="danger" [bordered]="false">{{ 'mcp.events.alarmSuspendedBadge' | t }}</app-badge>
               <span class="key-owner">{{ k.owner }}</span>
               <code class="key-pref">{{ k.prefix }}</code>
             </span>
@@ -91,8 +91,8 @@ export interface SuspendedKeyInfo {
       width: 100%;
     }
     .alarm-box {
-      background: var(--danger-soft);
-      border: 1px solid var(--danger-text);
+      background: transparent;
+      border: 2px solid #E11D2E;
       border-radius: var(--radius-card);
       padding: var(--space-3) var(--space-4);
       display: flex;

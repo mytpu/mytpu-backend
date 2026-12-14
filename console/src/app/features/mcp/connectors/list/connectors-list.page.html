@@ -47,9 +47,9 @@
           </td>
           <td>
             @if (item.connector.publishedVersion !== null && item.connector.publishedVersion !== undefined) {
-              <app-badge kind="ok">v{{ item.connector.publishedVersion ?? 0 }}</app-badge>
-            } @else {
-              <app-badge kind="warn">{{ 'connectors.statusDraft' | t }}</app-badge>
+            <app-badge kind="ok" [bordered]="false">v{{ item.connector.publishedVersion ?? 0 }}</app-badge>
+          } @else {
+            <app-badge kind="warn" [bordered]="false">{{ 'connectors.statusDraft' | t }}</app-badge>
             }
           </td>
           <td>
@@ -60,11 +60,11 @@
           </td>
           <td>
             @if (item.secretsNeeded.length > 0) {
-              <app-badge kind="warn">
-                {{ 'connectors.secretsMissing' | t: { secrets: item.secretsNeeded.join(', ') } }}
-              </app-badge>
-            } @else if (item.secretsSet.length > 0) {
-              <app-badge kind="neutral">{{ 'connectors.secretsOk' | t }}</app-badge>
+            <app-badge kind="warn" [bordered]="false">
+              {{ 'connectors.secretsMissing' | t: { secrets: item.secretsNeeded.join(', ') } }}
+            </app-badge>
+          } @else if (item.secretsSet.length > 0) {
+            <app-badge kind="neutral" [bordered]="false">{{ 'connectors.secretsOk' | t }}</app-badge>
             } @else {
               <span class="text-muted">{{ 'connectors.secretsNone' | t }}</span>
             }
