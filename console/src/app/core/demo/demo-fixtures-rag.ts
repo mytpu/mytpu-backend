@@ -65,7 +65,7 @@ export function buildInitialDocs(): DemoDoc[] {
     'Памятка по прибытию в РФ для первокурсников', 'Постановка на миграционный учёт: документы', 'Дактилоскопия и медосвидетельствование иностранцев',
   ];
   for (let i = BASE_DOC_SPECS.length + 1; i <= 126; i++) {
-    const t = titles[(i - 1) % titles.length] + ' · ч. ' + (Math.floor(i / titles.length) + 1);
+    const t = titles[(i - 1) % titles.length] + ' — ч. ' + (Math.floor(i / titles.length) + 1);
     const sId = i % 4 === 0 ? 2 : 1;
     docs.push({
       id: i, sourceId: sId, title: t, url: `https://tpu.ru/page/${i}`, access: 'public',
@@ -110,25 +110,25 @@ export const INITIAL_DOC_SECTIONS: DemoSection[] = [
 export const INITIAL_JOBS: DemoJob[] = [
   {
     id: 104, sourceId: 3, kind: 'upload', status: 'done', title: 'Приказ о расписании сессии.pdf',
-    log: 'разбор PDF · 31 стр.\nRedactor · 12 замен (ФИО 9, моб. 3)\nкуски · 960\nвекторы · 960 из 960 готовы',
+    log: 'разбор PDF — 31 стр.\nRedactor — 12 замен (ФИО 9, моб. 3)\nкуски — 960\nвекторы — 960 из 960 готовы',
     redactions: { ФИО: 9, ТЕЛЕФОН: 3 }, chunks: 960, createdBy: 'admin',
     createdAt: '2026-10-31T14:10:00Z', startedAt: '2026-10-31T14:10:02Z', finishedAt: '2026-10-31T14:11:45Z',
   },
   {
     id: 103, sourceId: 3, kind: 'upload', status: 'done', title: 'Положение о стипендиях 2026.pdf',
-    log: 'разбор PDF · 31 стр.\nRedactor · 4 замены (ФИО 3, моб. 1)\nкуски · 38\nвекторы · 38 кусков готовы',
+    log: 'разбор PDF — 31 стр.\nRedactor — 4 замены (ФИО 3, моб. 1)\nкуски — 38\nвекторы — 38 кусков готовы',
     redactions: { ФИО: 3, ТЕЛЕФОН: 1 }, chunks: 38, createdBy: 'admin',
     createdAt: '2026-10-29T14:03:00Z', startedAt: '2026-10-29T14:03:02Z', finishedAt: '2026-10-29T14:05:00Z',
   },
   {
     id: 102, sourceId: 2, kind: 'reindex', status: 'done', title: 'Правила общежития.docx',
-    log: 'разбор DOCX · 18 стр.\nRedactor · 3 замены\nкуски · 24\nвекторы · 24 куска готовы',
+    log: 'разбор DOCX — 18 стр.\nRedactor — 3 замены\nкуски — 24\nвекторы — 24 куска готовы',
     redactions: { ФИО: 2, ТЕЛЕФОН: 1 }, chunks: 24, createdBy: 'admin',
     createdAt: '2026-10-28T03:10:00Z', startedAt: '2026-10-28T03:10:02Z', finishedAt: '2026-10-28T03:11:15Z',
   },
   {
     id: 101, sourceId: 3, kind: 'upload', status: 'failed', title: 'scan_zayavlenie.pdf',
-    log: 'разбор PDF · 1 стр.\nошибка: в PDF нет текста — это скан, нужен OCR',
+    log: 'разбор PDF — 1 стр.\nошибка: в PDF нет текста — это скан, нужен OCR',
     redactions: {}, chunks: null, createdBy: 'admin',
     createdAt: '2026-10-28T13:38:00Z', startedAt: '2026-10-28T13:38:02Z', finishedAt: '2026-10-28T13:38:15Z',
   },

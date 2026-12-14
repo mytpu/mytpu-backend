@@ -47,9 +47,9 @@
           </td>
           <td>
             @if (item.connector.publishedVersion !== null && item.connector.publishedVersion !== undefined) {
-            <app-badge kind="ok" [bordered]="false">v{{ item.connector.publishedVersion ?? 0 }}</app-badge>
+            <app-badge kind="ok">v{{ item.connector.publishedVersion ?? 0 }}</app-badge>
           } @else {
-            <app-badge kind="warn" [bordered]="false">{{ 'connectors.statusDraft' | t }}</app-badge>
+            <app-badge kind="warn">{{ 'connectors.statusDraft' | t }}</app-badge>
             }
           </td>
           <td>

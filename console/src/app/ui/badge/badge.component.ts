@@ -35,7 +35,7 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
     /* Плоский вариант — без обводки (журнал вызовов и подобные таблицы) */
     .badge.is-flat {
       border: 0;
-      padding: 3px 10px;
+      padding: 0;
     }
     .dot {
       width: 6px;
