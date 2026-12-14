@@ -110,6 +110,27 @@ jobs:
       - name: Jar-файлы для образов
         run: mvn -B -ntp -DskipTests package
 
+      - name: Клонирование фронтенда (amd64)
+        if: matrix.arch == 'amd64'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: mytpu/frontend
+          path: web-src
+          persist-credentials: false
+
+      - name: Node.js для сборки фронтенда
+        if: matrix.arch == 'amd64'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Сборка студенческого веба (production)
+        if: matrix.arch == 'amd64'
+        working-directory: web-src
+        run: |
+          npm ci
+          npm run build
+
       - name: Сборка консоли (production)
         working-directory: console
         run: |
@@ -149,6 +170,9 @@ jobs:
           cp deploy/tpu-server/compose.yml deploy/tpu-server/Caddyfile dist/
           cp deploy/postgres/init/01-databases.sh dist/postgres/init/
           tar -czf dist/console.tar.gz -C console/dist/console/browser .
+          if [ "$ARCH" = "amd64" ] && [ -s web-src/dist/index.html ]; then
+            tar -czf dist/web.tar.gz -C web-src/dist .
+          fi
 
       # Caddy нужен смоуку: версия закреплена, архив сверяется по контрольной сумме из релиза Caddy
       - name: Установка Caddy для смоука
@@ -234,8 +258,26 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Клонирование фронтенда для версии
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: mytpu/frontend
+          path: web-src
+          persist-credentials: false
+
       - name: Версия релиза
-        run: echo "VERSION=v$(git show -s --format=%cd --date=format:%Y%m%d "$GITHUB_SHA")-${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          base_tag="v$(git show -s --format=%cd --date=format:%Y%m%d "$GITHUB_SHA")-${GITHUB_SHA:0:7}"
+          if [ "$(gh release view "$base_tag" --json isDraft --jq '.isDraft' 2>/dev/null || true)" = false ] \
+              && [ -d web-src/.git ]; then
+            web_sha="$(git -C web-src rev-parse HEAD)"
+            combined="$(printf '%s:%s' "$GITHUB_SHA" "$web_sha" | sha256sum | cut -c1-7)"
+            echo "VERSION=v$(date -u +%Y%m%d)-$combined" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=$base_tag" >> "$GITHUB_ENV"
+          fi
 
       - name: Загрузка digest проверенных образов
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -297,6 +339,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           files="dist/release.json dist/SHA256SUMS dist/compose.yml dist/Caddyfile dist/console.tar.gz dist/01-databases.sh"
+          if [ -s dist/web.tar.gz ]; then
+            files="$files dist/web.tar.gz"
+          fi
           if [ "$(gh release view "$VERSION" --json isDraft --jq '.isDraft' 2>/dev/null || true)" = false ]; then
             gh release view "$VERSION" --json tagName,url --jq '"релиз уже опубликован: \(.tagName) \(.url)"'
             exit 0

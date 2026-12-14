@@ -20,6 +20,7 @@ DATA_DIR="${MYTPU_DATA_DIR:-/var/lib/mytpu}"
 STATE_DIR="$DATA_DIR/state"
 RELEASES_DIR="$DATA_DIR/releases"
 CONSOLE_DIR="${MYTPU_CONSOLE_ROOT:-$DATA_DIR/console}"
+WEB_DIR="${MYTPU_WEB_ROOT:-$DATA_DIR/web}"
 CACHE_DIR="${MYTPU_CACHE_DIR:-/var/cache/mytpu}"
 CADDY_FILE="${MYTPU_CADDY_FILE:-/etc/caddy/mytpu.caddy}"
 MAIN_CADDY="${MYTPU_MAIN_CADDYFILE:-/etc/caddy/Caddyfile}"
@@ -165,6 +166,20 @@ switch_static() { # switch_static <каталог релиза>
     chmod -R a+rX "$CONSOLE_DIR"
 }
 
+switch_web() { # switch_web <каталог релиза>
+    local rel="$1" new="$DATA_DIR/.web.new" old="$DATA_DIR/.web.old"
+    [ -s "$rel/web/index.html" ] || return 0
+    rm -rf "$new" "$old" || return 1
+    cp -a "$rel/web" "$new" || return 1
+    if [ -d "$WEB_DIR" ]; then mv -T "$WEB_DIR" "$old" || return 1; fi
+    if ! mv -T "$new" "$WEB_DIR"; then
+        [ ! -d "$old" ] || mv -T "$old" "$WEB_DIR" || log "ОТКАТ: не вернулся каталог веба"
+        return 1
+    fi
+    rm -rf "$old" || return 1
+    chmod -R a+rX "$WEB_DIR"
+}
+
 pull_images() {
     local token_file="$SECRETS_DIR/github_token" ref
     if [ -s "$token_file" ] && [ -n "${GHCR_USER:-}" ]; then
@@ -271,6 +286,7 @@ rollback() {
         if [ "$MODE" != settings ]; then
             install_postgres_init "$PREV_DIR" || return 1
             switch_static "$PREV_DIR" || return 1
+            switch_web "$PREV_DIR" || return 1
         fi
         COMPOSE_ENV="$ACTIVE_ENV"
         if compose_up --no-build --pull never; then
@@ -455,6 +471,7 @@ apply_release() { # apply_release <тег>
 
     log "переключение статики и конфига маршрутов"
     switch_static "$rel" || die "не удалось установить статику консоли"
+    switch_web "$rel" || die "не удалось установить статику веба"
     install_caddyfile
 
     log "версия $tag переключена, проверка маршрутов"
@@ -561,6 +578,7 @@ manual_rollback() {
     begin_switch "$prev"
     install_postgres_init "$RELEASES_DIR/$prev"
     switch_static "$RELEASES_DIR/$prev" || die "не удалось вернуть статику консоли"
+    switch_web "$RELEASES_DIR/$prev" || die "не удалось вернуть статику веба"
     install_caddyfile
     # Версия записывается только после здоровья и маршрутов: иначе состояние соврёт о том, что запущено
     compose_up || die "откат на $prev не поднялся — нужен администратор"
