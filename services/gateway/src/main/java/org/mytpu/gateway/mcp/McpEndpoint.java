@@ -14,6 +14,7 @@ import org.mytpu.gateway.runtime.Messages;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -91,10 +92,10 @@ public class McpEndpoint {
             return ResponseEntity.accepted().build();
         }
         try {
-            JsonNode result = protocol.handle(message.path("method").asString(), message.get("params"), caller.get());
+            JsonNode result = protocol.handle(message.path("method").asString(), message.get("params"), caller.get(), request);
             ObjectNode response = envelope(id);
             response.set("result", result);
-            return ResponseEntity.ok(response);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
         } catch (RpcError e) {
             return ResponseEntity.ok(error(id, e.code(), e.getMessage()));
         } catch (RuntimeException e) {

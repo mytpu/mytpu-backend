@@ -14,7 +14,7 @@
     <artifactId>gateway</artifactId>
 
     <properties>
-        <jsoup.version>1.22.1</jsoup.version>
+        <jsoup.version>1.23.2</jsoup.version>
     </properties>
 
     <dependencies>
@@ -78,9 +78,21 @@
             <version>${jsoup.version}</version>
         </dependency>
         <dependency>
+            <!-- Определение страны по локальной базе MMDB (specs/key-geo-ru-only) -->
+            <groupId>com.maxmind.geoip2</groupId>
+            <artifactId>geoip2</artifactId>
+            <version>4.3.0</version>
+        </dependency>
+        <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <!-- Юнит-тесты защиты (specs/gateway-abuse-limits): JUnit 5, AssertJ, MockHttpServletRequest -->
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

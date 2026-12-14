@@ -49,12 +49,15 @@ public class McpKeyFilter extends OncePerRequestFilter {
     private final ClientAddress addresses;
     private final KeyEvents events;
     private final KeyNetworkWatch watch;
+    private final GeoPolicy geoPolicy;
     private final Messages messages;
     private final JsonMapper json;
+    private final DecoyGroups decoys;
     private final LocalDate v1KeysUntil;
 
     public McpKeyFilter(ApiClientStore store, AuthFailureLimiter failures, ClientAddress addresses, KeyEvents events,
-                        KeyNetworkWatch watch, Messages messages, JsonMapper json,
+                        KeyNetworkWatch watch, GeoPolicy geoPolicy, Messages messages, JsonMapper json,
+                        DecoyGroups decoys,
                         @Value("${mytpu.gateway.access.v1-keys-until:}") String v1KeysUntil) {
         this.v1KeysUntil = v1KeysUntil.isBlank() ? null : LocalDate.parse(v1KeysUntil);
         this.store = store;
@@ -62,8 +65,10 @@ public class McpKeyFilter extends OncePerRequestFilter {
         this.addresses = addresses;
         this.events = events;
         this.watch = watch;
+        this.geoPolicy = geoPolicy;
         this.messages = messages;
         this.json = json;
+        this.decoys = decoys;
     }
 
     @Override
@@ -77,23 +82,32 @@ public class McpKeyFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         InetAddress address = addresses.of(request);
         String ip = Cidr.limiterKeyOf(address);
-        if (failures.blocked(ip)) {
+        String wide = Cidr.subnetOf(address);
+        Optional<String> key = bearer(request).filter(ApiKeys::wellFormed).filter(k -> !(ApiKeys.isV1(k) && v1Expired()));
+        // Ключ, уже найденный и закэшированный, блокировка не держит: перебор соседа по NAT или облаку не отключает чужие ключи
+        if (!key.map(store::cached).orElse(false) && failures.blocked(ip, wide)) {
             response.setHeader("Retry-After", String.valueOf(failures.retryAfterSeconds()));
             reject(response, 429, "too_many_attempts", "access.too_many_attempts");
             return;
         }
-        Optional<ApiClient> found = bearer(request)
-                .filter(ApiKeys::wellFormed)
-                .filter(k -> !(ApiKeys.isV1(k) && v1Expired()))
-                .flatMap(store::findByKey);
+        KeyLookup lookup = key.map(store::lookup).orElse(KeyLookup.NOT_FOUND);
+        if (lookup.busy()) {
+            // Бюджет поисков в БД исчерпан (перебор): «повторите», а не «ключ неверный» — и не неудача этого адреса
+            response.setHeader("Retry-After", "1");
+            reject(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "key_lookup_busy", "access.key_lookup_busy");
+            return;
+        }
+        Optional<ApiClient> found = lookup.found();
         if (found.isPresent() && found.get().decoy()) {
             // Ловушка отвечает так же, как неверный ключ: тот, кто её нашёл, не должен понять, что попался
-            events.record(found.get().id(), KeyEvents.DECOY_USED, Cidr.subnetOf(address), null);
+            String id = found.get().id();
+            events.record(id, KeyEvents.DECOY_USED, wide, null);
+            decoys.tripLater(id, wide);
             found = Optional.empty();
         }
         Optional<ApiClient> client = found.filter(c -> c.activeAt(Instant.now()));
         if (client.isEmpty()) {
-            failures.recordFailure(ip);
+            failures.recordFailure(ip, wide);
             reject(response, HttpServletResponse.SC_UNAUTHORIZED, "invalid_token", "access.invalid_token");
             return;
         }
@@ -102,15 +116,23 @@ public class McpKeyFilter extends OncePerRequestFilter {
             return;
         }
         if (!NetworkPolicy.allows(client.get(), address)) {
-            failures.recordFailure(ip);
-            events.record(client.get().id(), KeyEvents.NETWORK_DENIED, Cidr.subnetOf(address), null);
+            failures.recordFailure(ip, wide);
+            events.record(client.get().id(), KeyEvents.NETWORK_DENIED, wide, null);
             reject(response, HttpServletResponse.SC_FORBIDDEN, "network_not_allowed", "access.network_not_allowed");
             return;
         }
+        GeoPolicy.Decision geo = geoPolicy.check(client.get(), addresses.known(request));
+        if (geo instanceof GeoPolicy.Decision.Foreign foreign) {
+            String id = client.get().id();
+            store.suspend(id, "foreign:" + foreign.country());
+            events.record(id, KeyEvents.FOREIGN_COUNTRY, wide, "country=" + foreign.country());
+            reject(response, HttpServletResponse.SC_UNAUTHORIZED, "key_suspended", "access.key_suspended");
+            return;
+        }
         String path = PATHS.getPathWithinApplication(request);
-        // Консоль: /internal/** (каталог) и API консоли /admin/api/** — только ключам с ролью консоли
-        if (consolePath(path) && !allowedInternal(client.get(), request.getMethod())) {
-            reject(response, HttpServletResponse.SC_FORBIDDEN, "insufficient_scope", "access.console_role");
+        PathRoles.AccessCheck access = PathRoles.checkAccess(client.get(), path, request.getMethod());
+        if (!access.allowed()) {
+            reject(response, HttpServletResponse.SC_FORBIDDEN, access.error(), access.messageKey());
             return;
         }
         store.touch(client.get().id());
@@ -124,17 +146,7 @@ public class McpKeyFilter extends OncePerRequestFilter {
         return v1KeysUntil != null && LocalDate.now(ZoneOffset.UTC).isAfter(v1KeysUntil);
     }
 
-    private static boolean consolePath(String path) {
-        return path.startsWith("/internal/") || path.equals("/admin/api") || path.startsWith("/admin/api/");
-    }
-
-    /** Читать консоль может viewer, менять — только admin. */
-    private static boolean allowedInternal(ApiClient client, String method) {
-        boolean readOnly = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
-        return readOnly ? client.hasConsoleRole() : client.roles().contains(ApiClient.CONSOLE_ADMIN);
-    }
-
-    private static Optional<String> bearer(HttpServletRequest request) {
+    static Optional<String> bearer(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return Optional.empty();

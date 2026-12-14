@@ -1,0 +1,114 @@
+<div class="overlay">
+  <app-dialog
+    [title]="'mcp.requests.dialogCreateTitle' | t"
+    [subtitle]="'mcp.requests.dialogCreateSubtitle' | t"
+    (closed)="cancel.emit()"
+  >
+    @if (serverError()) {
+      <div animate.enter="m-reveal-enter" animate.leave="m-reveal-leave" class="server-error-banner">
+        <app-icon name="alert" [size]="16" />
+        <span>{{ serverError() }}</span>
+      </div>
+    }
+
+    <form [formGroup]="form" class="request-form">
+      <div class="field-col">
+        <label class="label">{{ 'mcp.requests.fieldRequester' | t }}</label>
+        <input
+          type="text"
+          class="input-field"
+          formControlName="requester"
+          [placeholder]="'mcp.requests.fieldRequesterPlaceholder' | t"
+        />
+        @if (fieldErrors()['requester']) {
+          <span class="error-msg">{{ fieldErrors()['requester'] }}</span>
+        }
+      </div>
+
+      <div class="field-col">
+        <label class="label">{{ 'mcp.requests.fieldContact' | t }}</label>
+        <input
+          type="email"
+          class="input-field"
+          formControlName="contact"
+          [placeholder]="'mcp.requests.fieldContactPlaceholder' | t"
+        />
+        @if (fieldErrors()['contact']) {
+          <span class="error-msg">{{ fieldErrors()['contact'] }}</span>
+        }
+      </div>
+
+      <div class="field-col">
+        <label class="label">{{ 'mcp.requests.fieldPurpose' | t }}</label>
+        <textarea
+          class="textarea-field"
+          rows="2"
+          formControlName="purpose"
+          [placeholder]="'mcp.requests.fieldPurposePlaceholder' | t"
+        ></textarea>
+        @if (fieldErrors()['purpose']) {
+          <span class="error-msg">{{ fieldErrors()['purpose'] }}</span>
+        }
+      </div>
+
+      <div class="fields-row">
+        <div class="field-col half">
+          <label class="label">{{ 'mcp.requests.fieldKind' | t }}</label>
+          <app-select
+            block
+            formControlName="kind"
+            [options]="[
+              { value: 'person', label: 'person' },
+              { value: 'server', label: 'server' },
+              { value: 'demo', label: 'demo' }
+            ]"
+          />
+        </div>
+        <div class="field-col half">
+          <label class="label">{{ 'mcp.requests.fieldDays' | t }}</label>
+          <input type="number" class="input-field" formControlName="days" min="1" max="365" />
+        </div>
+      </div>
+
+      <div class="field-col">
+        <label class="label">{{ 'mcp.requests.fieldNetworks' | t }}</label>
+        <input
+          type="text"
+          class="input-field"
+          formControlName="networks"
+          [placeholder]="'mcp.requests.fieldNetworksPlaceholder' | t"
+        />
+        @if (fieldErrors()['networks']) {
+          <span class="error-msg">{{ fieldErrors()['networks'] }}</span>
+        }
+      </div>
+
+      <div class="field-col">
+        <label class="label">{{ 'mcp.requests.fieldScopes' | t }}</label>
+        <div class="scopes-wrap">
+          @for (s of availableScopes(); track s) {
+            <button
+              type="button"
+              class="scope-chip"
+              [class.selected]="selectedScopes().includes(s)"
+              [attr.title]="selectedScopes().includes(s) ? ('actions.remove' | t) : null"
+              [attr.aria-label]="selectedScopes().includes(s) ? (('actions.remove' | t) + ' ' + s) : s"
+              (click)="toggleScope(s)"
+            >
+              {{ s }}
+            </button>
+          }
+        </div>
+      </div>
+    </form>
+
+    <div actions class="actions-row">
+      <app-button kind="ghost" (btnClick)="cancel.emit()">
+        {{ 'actions.cancel' | t }}
+      </app-button>
+      <app-button kind="primary" [disabled]="submitting()" (btnClick)="onSubmit()">
+        {{ 'mcp.requests.btnCreate' | t }}
+      </app-button>
+    </div>
+  </app-dialog>
+</div>

@@ -12,9 +12,7 @@ import org.mytpu.gateway.access.ApiClientAdmin;
 import org.mytpu.gateway.access.ApiClientStore;
 import org.mytpu.gateway.access.KeyRules;
 import org.mytpu.gateway.access.McpKeyFilter;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,27 +32,35 @@ public class KeysAdminController {
     private static final Duration DEFAULT_GRACE = Duration.ofHours(24);
 
     public record KeyView(String id, String owner, String keyPrefix, String kind, Set<String> scopes, Set<String> roles,
-                          Set<String> deniedTools, Map<String, Integer> rateLimits, boolean readOnly, boolean enabled,
+                          Set<String> deniedTools, Map<String, Set<String>> deniedFields, Map<String, Integer> rateLimits,
+                          boolean readOnly, boolean enabled,
                           Instant expiresAt, List<String> networks, boolean suspended, boolean decoy,
-                          Instant createdAt, Instant lastUsedAt, long calls30d, Instant previousKeyUntil) {
+                          Instant createdAt, Instant lastUsedAt, long calls30d, Instant previousKeyUntil,
+                          String geo, String geoReason) {
         static KeyView of(ApiClientAdmin.KeyRow row) {
             ApiClient c = row.client();
-            return new KeyView(c.id(), c.owner(), c.keyPrefix(), c.kind().db(), c.scopes(), c.roles(), c.deniedTools(),
+            return new KeyView(c.id(), c.owner(), c.keyPrefix(), c.kind().db(), c.scopes(), c.roles(), c.deniedTools(), c.deniedFields(),
                     c.rateLimits(), c.readOnly(), c.enabled(), c.expiresAt(), c.allowedNetworks(), c.suspended(), c.decoy(),
-                    row.createdAt(), row.lastUsedAt(), row.calls30d(), row.previousKeyUntil());
+                    row.createdAt(), row.lastUsedAt(), row.calls30d(), row.previousKeyUntil(),
+                    c.geo() != null ? c.geo().db() : "ru_only", c.geoReason());
         }
     }
 
     public record NewKey(String owner, Set<String> scopes, Set<String> roles, Set<String> deniedTools,
-                         Map<String, Integer> rateLimits, Boolean write, Long days, String kind, List<String> networks, Boolean decoy) {
+                         Map<String, Set<String>> deniedFields, Map<String, Integer> rateLimits, Boolean write, Long days, String kind, List<String> networks,
+                         Boolean decoy, String geo, String geoReason) {
     }
 
     public record Issued(String clientId, String key, String command) {
     }
 
     /** Не указано {@code readOnly} — только чтение (безопасное значение). */
-    public record PermissionsChange(Set<String> scopes, Set<String> deniedTools, Map<String, Integer> rateLimits,
-                                    Boolean readOnly, List<String> networks) {
+    public record PermissionsChange(Set<String> scopes, Set<String> deniedTools, Map<String, Set<String>> deniedFields,
+                                    Map<String, Integer> rateLimits,
+                                    Boolean readOnly, List<String> networks, String geo, String geoReason) {
+    }
+
+    public record ResumeKey(String geo, String geoReason) {
     }
 
     public record Reissue(Integer graceHours) {
@@ -65,17 +71,16 @@ public class KeysAdminController {
     private final KeyRules rules;
     private final AdminAuditLog audit;
     private final TransactionTemplate tx;
-    private final String publicUrl;
+    private final McpAddCommand mcpCommand;
 
     public KeysAdminController(ApiClientAdmin keys, ApiClientStore store, KeyRules rules, AdminAuditLog audit,
-                               PlatformTransactionManager transactions,
-                               @Value("${mytpu.gateway.public-url:http://127.0.0.1:8081}") String publicUrl) {
+                               PlatformTransactionManager transactions, McpAddCommand mcpCommand) {
         this.keys = keys;
         this.store = store;
         this.rules = rules;
         this.audit = audit;
         this.tx = new TransactionTemplate(transactions);
-        this.publicUrl = publicUrl.endsWith("/") ? publicUrl.substring(0, publicUrl.length() - 1) : publicUrl;
+        this.mcpCommand = mcpCommand;
     }
 
     @GetMapping("/admin/api/keys")
@@ -88,12 +93,13 @@ public class KeysAdminController {
     public Issued create(@RequestBody NewKey body, HttpServletRequest request) {
         ApiClient actor = McpKeyFilter.caller(request);
         ApiClientStore.NewClient client = rules.newClient(new KeyRules.Request(body.owner(), set(body.scopes()), set(body.roles()),
-                set(body.deniedTools()), map(body.rateLimits()), Boolean.TRUE.equals(body.write()), body.days(), kind(body.kind()),
-                body.networks() == null ? List.of() : body.networks(), Boolean.TRUE.equals(body.decoy())));
+                set(body.deniedTools()), fields(body.deniedFields()), map(body.rateLimits()), Boolean.TRUE.equals(body.write()), body.days(), kind(body.kind()),
+                body.networks() == null ? List.of() : body.networks(), Boolean.TRUE.equals(body.decoy()),
+                parseGeo(body.geo()), body.geoReason()));
         return tx.execute(status -> {
             ApiClientStore.IssuedKey issued = store.issue(client);
             audit.record(actor, "key.create", "key", issued.clientId(), null, view(issued.clientId()));
-            return new Issued(issued.clientId(), issued.key(), command(issued.key()));
+            return new Issued(issued.clientId(), issued.key(), mcpCommand.command(issued.key()));
         });
     }
 
@@ -101,7 +107,8 @@ public class KeysAdminController {
     public KeyView permissions(@PathVariable String id, @RequestBody PermissionsChange body, HttpServletRequest request) {
         ApiClient actor = McpKeyFilter.caller(request);
         ApiClientAdmin.Permissions p = new ApiClientAdmin.Permissions(set(body.scopes()), set(body.deniedTools()),
-                map(body.rateLimits()), !Boolean.FALSE.equals(body.readOnly()), body.networks() == null ? List.of() : body.networks());
+                fields(body.deniedFields()), map(body.rateLimits()), !Boolean.FALSE.equals(body.readOnly()), body.networks() == null ? List.of() : body.networks(),
+                parseGeo(body.geo()), body.geoReason());
         return tx.execute(status -> {
             KeyView before = view(id);
             keys.updatePermissions(existing(id), p);
@@ -122,7 +129,7 @@ public class KeysAdminController {
             KeyView before = view(id);
             ApiClientStore.IssuedKey issued = keys.reissue(existing(id), grace);
             audit.record(actor, "key.reissue", "key", id, before, view(id));
-            return new Issued(id, issued.key(), command(issued.key()));
+            return new Issued(id, issued.key(), mcpCommand.command(issued.key()));
         });
     }
 
@@ -132,8 +139,21 @@ public class KeysAdminController {
     }
 
     @PostMapping("/admin/api/keys/{id}/resume")
-    public KeyView resume(@PathVariable String id, HttpServletRequest request) {
-        return change(id, "key.resume", request, keys::resume);
+    public KeyView resume(@PathVariable String id, @RequestBody(required = false) ResumeKey body, HttpServletRequest request) {
+        ApiClient actor = McpKeyFilter.caller(request);
+        return tx.execute(status -> {
+            KeyView before = view(id);
+            ApiClient client = existing(id);
+            ApiClient.GeoPolicy requestedGeo = body == null ? null : parseGeo(body.geo());
+            String reason = body == null ? null : body.geoReason();
+            boolean changed = keys.resume(client, requestedGeo, reason);
+            if (!changed) {
+                throw AdminException.conflict("key_not_suspended", id);
+            }
+            KeyView after = view(id);
+            audit.record(actor, "key.resume", "key", id, before, after);
+            return after;
+        });
     }
 
     private KeyView change(String id, String action, HttpServletRequest request, java.util.function.Consumer<ApiClient> operation) {
@@ -156,8 +176,18 @@ public class KeysAdminController {
                 .orElseThrow(() -> AdminException.notFound("key_not_found", id));
     }
 
-    private String command(String key) {
-        return "claude mcp add --transport http mytpu " + publicUrl + "/mcp --header \"Authorization: Bearer " + key + "\"";
+    private static ApiClient.GeoPolicy parseGeo(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String v = value.trim().toLowerCase();
+        if ("ru".equals(v) || "ru_only".equals(v)) {
+            return ApiClient.GeoPolicy.RU_ONLY;
+        }
+        if ("any".equals(v)) {
+            return ApiClient.GeoPolicy.ANY;
+        }
+        throw AdminException.badRequest("geo_unknown");
     }
 
     private static ApiClient.Kind kind(String value) {
@@ -170,6 +200,21 @@ public class KeysAdminController {
 
     private static Set<String> set(Set<String> value) {
         return value == null ? Set.of() : value;
+    }
+
+    /** Пустые списки полей не храним: инструмент без выключенных полей — без записи. */
+    private static Map<String, Set<String>> fields(Map<String, Set<String>> value) {
+        if (value == null) {
+            return Map.of();
+        }
+        Map<String, Set<String>> out = new java.util.TreeMap<>();
+        value.forEach((tool, names) -> {
+            if (names != null && !names.isEmpty()) {
+                // Set.copyOf падает на null: пусть null дойдёт до KeyRules.checkFields и вернётся 400, а не 500
+                out.put(tool, names.contains(null) ? new java.util.HashSet<>(names) : Set.copyOf(names));
+            }
+        });
+        return out;
     }
 
     private static Map<String, Integer> map(Map<String, Integer> value) {

@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.StringJoiner;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -113,8 +114,13 @@ public class ConnectorCaller {
 
     /** Секрет только для того origin, для которого его задали; версия с другим адресом его не получит. */
     private String secret(String connectorId, ConnectorSpec spec, String name) {
-        return secrets.get(connectorId, name, spec.secretOrigin()).orElseThrow(() ->
-                new CallFailed(secrets.exists(connectorId, name) ? "secret_origin_changed" : "secret_missing", name));
+        Optional<String> value = secrets.get(connectorId, name, spec.secretOrigin());
+        if (value.isPresent()) {
+            return value.get();
+        }
+        // Для этого адреса секрета нет: отличаем «привязан к другому адресу» от «не задан вовсе» — тем же origin,
+        // по которому его искали, иначе ошибка называет не ту причину
+        throw new CallFailed(secrets.existsElsewhere(connectorId, name) ? "secret_origin_changed" : "secret_missing", name);
     }
 
     private static String basic(String user, String password) {

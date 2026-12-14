@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Консоль rag через шлюз: {@code /admin/api/rag/**} → rag {@code /admin/**} со своим сервисным ключом ({@code rag_admin_key}) —
  * rag остаётся во внутренней сети. Роль (смотреть / менять) уже проверил доступ шлюза. Состояние документов хранит rag,
- * поэтому изменение пишется в журнал действий после вызова: запрос (JSON — с вырезанными секретами, файл — пометкой)
+ * поэтому изменение (не GET и не поиск в песочнице) пишется в журнал действий после вызова: запрос (JSON — с вырезанными секретами, файл — пометкой)
  * и ответ rag. Страницу {@code *.tpu.ru} скачивает {@link RagPageFetcher}.
  */
 @RestController
@@ -41,6 +41,7 @@ public class RagAdminProxy {
     private static final String PREFIX = "/admin/api/rag";
     private static final long MAX_BODY = 21L * 1024 * 1024;
     private static final int MAX_LOGGED_JSON = 16 * 1024;
+    private static final int MAX_QUERY = 4096;
 
     public record Page(String url, String title) {
     }
@@ -52,14 +53,17 @@ public class RagAdminProxy {
     private final AdminAuditLog audit;
     private final RagPageFetcher pages;
     private final JsonMapper json;
+    private final long maxResponse;
 
     public RagAdminProxy(@Value("${mytpu.gateway.docs.url}") String ragUrl, @Value("${rag_admin_key:}") String adminKey,
-                         AdminAuditLog audit, RagPageFetcher pages, JsonMapper json) {
+                         AdminAuditLog audit, RagPageFetcher pages, JsonMapper json,
+                         @Value("${mytpu.gateway.docs.max-response-bytes:67108864}") long maxResponse) {
         this.ragUrl = ragUrl.endsWith("/") ? ragUrl.substring(0, ragUrl.length() - 1) : ragUrl;
         this.adminKey = adminKey.trim();
         this.audit = audit;
         this.pages = pages;
         this.json = json;
+        this.maxResponse = maxResponse;
     }
 
     @RequestMapping(PREFIX + "/**")
@@ -88,8 +92,7 @@ public class RagAdminProxy {
         } else {
             body = HttpRequest.BodyPublishers.noBody();
         }
-        String query = request.getQueryString() == null ? "" : "?" + request.getQueryString();
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(ragUrl + "/admin" + rest + query))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(target(rest, request.getQueryString()))
                 .timeout(Duration.ofSeconds(120))
                 .method(request.getMethod(), body);
         if (type != null) {
@@ -110,15 +113,36 @@ public class RagAdminProxy {
         return send(builder, request, "/sources/page", Map.of("url", fetched.url().toString()));
     }
 
+    /**
+     * Адрес запроса к rag: хвост пути уже проверен, query уходит как пришёл. Неразбираемая строка (битая
+     * percent-последовательность, {@code #} — он превратил бы хвост во фрагмент и запрос ушёл бы обрезанным)
+     * и слишком длинная — отказ 400, а не 500 из {@code URI.create}.
+     */
+    private URI target(String rest, String query) {
+        if (query != null && (query.length() > MAX_QUERY || query.indexOf('#') >= 0)) {
+            throw AdminException.badRequest("rag_query_invalid", MAX_QUERY);
+        }
+        try {
+            return URI.create(ragUrl + "/admin" + rest + (query == null || query.isEmpty() ? "" : "?" + query));
+        } catch (IllegalArgumentException e) {
+            throw AdminException.badRequest("rag_query_invalid", MAX_QUERY);
+        }
+    }
+
     private ResponseEntity<byte[]> send(HttpRequest.Builder builder, HttpServletRequest request, String rest, Object logged) {
         ApiClient actor = McpKeyFilter.caller(request);
         if (adminKey.isEmpty()) {
             throw new AdminException(HttpStatus.SERVICE_UNAVAILABLE, "rag_key_missing");
         }
         builder.header("X-Internal-Key", adminKey).header("X-Admin-Actor", actor.id());
-        HttpResponse<byte[]> response;
+        HttpResponse<InputStream> response;
+        byte[] body;
         try {
-            response = http.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+            // Ответ читается потоком с пределом: большой ответ rag не должен занять всю память шлюза
+            response = http.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream stream = response.body()) {
+                body = stream.readNBytes((int) Math.min(maxResponse + 1, Integer.MAX_VALUE));
+            }
         } catch (IOException e) {
             log.warn("rag недоступен для консоли: {}", e.getClass().getSimpleName());
             throw new AdminException(HttpStatus.BAD_GATEWAY, "rag_unavailable");
@@ -126,14 +150,23 @@ public class RagAdminProxy {
             Thread.currentThread().interrupt();
             throw new AdminException(HttpStatus.BAD_GATEWAY, "rag_unavailable");
         }
-        if (!"GET".equalsIgnoreCase(request.getMethod())) {
+        if (body.length > maxResponse) {
+            log.warn("rag вернул ответ больше предела {} байт", maxResponse);
+            throw new AdminException(HttpStatus.BAD_GATEWAY, "rag_response_too_large", maxResponse / 1024 / 1024);
+        }
+        if (changes(request.getMethod(), rest)) {
             Map<String, Object> after = new LinkedHashMap<>();
             after.put("status", response.statusCode());
-            after.put("answer", response.body().length <= MAX_LOGGED_JSON ? parsed(response.body()) : "…");
+            after.put("answer", body.length <= MAX_LOGGED_JSON ? parsed(body) : "…");
             audit.record(actor, "rag." + request.getMethod().toLowerCase(Locale.ROOT), "rag", rest, logged, after);
         }
         String type = response.headers().firstValue("Content-Type").orElse(MediaType.APPLICATION_JSON_VALUE);
-        return ResponseEntity.status(response.statusCode()).header("Content-Type", type).body(response.body());
+        return ResponseEntity.status(response.statusCode()).header("Content-Type", type).body(body);
+    }
+
+    /** В журнал действий — только изменения. Поиск в песочнице идёт POST-ом, но ничего не меняет в rag. */
+    private static boolean changes(String method, String rest) {
+        return !"GET".equalsIgnoreCase(method) && !"/playground".equals(rest);
     }
 
     private Object parsed(byte[] bytes) {

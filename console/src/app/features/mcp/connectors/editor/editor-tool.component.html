@@ -1,0 +1,153 @@
+<div [formGroup]="group()" class="tool-card">
+  <div class="tool-card-head">
+    <div class="tool-title-row">
+      <span class="tool-idx-badge">#{{ index() + 1 }}</span>
+      <h3 class="tool-card-title">
+        {{ group().controls.name.value || ('connectors.editor.toolNamePlaceholder' | t) }}
+      </h3>
+    </div>
+    <app-button
+      kind="ghost"
+      size="sm"
+      icon="trash"
+      [disabled]="!canChange()"
+      (btnClick)="remove.emit(index())"
+    >
+      {{ 'connectors.editor.btnRemoveTool' | t }}
+    </app-button>
+  </div>
+
+  <div class="fields-grid-2">
+    <div class="field-item">
+      <label class="field-label">{{ 'connectors.editor.toolNameLabel' | t }}</label>
+      <input
+        type="text"
+        class="field-input"
+        [placeholder]="'connectors.editor.toolNamePlaceholder' | t"
+        formControlName="name"
+        (input)="changed.emit()"
+        [class.has-error]="hasError(group().controls.name)"
+      />
+      @if (hasError(group().controls.name)) {
+        <span class="err-text">
+          @if (group().controls.name.hasError('required')) {
+            {{ 'connectors.editor.errorRequired' | t }}
+          } @else if (group().controls.name.hasError('identifier')) {
+            {{ 'connectors.editor.errorIdentifier' | t }}
+          }
+        </span>
+      }
+    </div>
+
+    <div class="field-item">
+      <label class="field-label">{{ 'connectors.editor.toolPathLabel' | t }}</label>
+      <input
+        type="text"
+        class="field-input mono"
+        [placeholder]="'connectors.editor.toolPathPlaceholder' | t"
+        formControlName="path"
+        (input)="onPathChanged()"
+        [class.has-error]="hasError(group().controls.path)"
+      />
+      @if (hasError(group().controls.path)) {
+        <span class="err-text">
+          @if (group().controls.path.hasError('required')) {
+            {{ 'connectors.editor.errorRequired' | t }}
+          } @else if (group().controls.path.hasError('pathParamsMismatch')) {
+            @if (pathMismatch().notDeclared; as names) {
+              {{ 'connectors.editor.errorPathNotDeclared' | t: { names: names } }}
+            }
+            @if (pathMismatch().notInPath; as names) {
+              {{ 'connectors.editor.errorPathNotUsed' | t: { names: names } }}
+            }
+          }
+        </span>
+      } @else {
+        <span class="field-hint">{{ 'connectors.editor.toolPathHint' | t }}</span>
+      }
+    </div>
+  </div>
+
+  <div class="field-item">
+    <label class="field-label">{{ 'connectors.editor.toolDescLabel' | t }}</label>
+    <input
+      type="text"
+      class="field-input"
+      [placeholder]="'connectors.editor.toolDescPlaceholder' | t"
+      formControlName="description"
+      (input)="changed.emit()"
+      [class.has-error]="hasError(group().controls.description)"
+    />
+    @if (hasError(group().controls.description)) {
+      <span class="err-text">{{ 'connectors.editor.errorRequired' | t }}</span>
+    }
+  </div>
+
+  <div class="sub-section">
+    <div class="sub-section-head">
+      <span class="sub-title">{{ 'connectors.editor.paramsTitle' | t }}</span>
+      <app-button kind="outline" size="sm" icon="plus" [disabled]="!canChange()" (btnClick)="addParam()">
+        {{ 'connectors.editor.btnAddParam' | t }}
+      </app-button>
+    </div>
+
+    @if (group().controls.params.length > 0) {
+      <div class="params-container">
+        @for (p of group().controls.params.controls; track $index) {
+          <app-editor-param-row
+            [group]="p"
+            [index]="$index"
+            [submitted]="submitted()"
+            [canChange]="canChange()"
+            (changed)="onParamChanged()"
+            (remove)="removeParam($event)"
+          />
+        }
+      </div>
+    } @else {
+      <span class="empty-note">{{ 'connectors.noParams' | t }}</span>
+    }
+  </div>
+
+  <app-editor-result
+    [group]="group().controls.result"
+    [submitted]="submitted()"
+    [canChange]="canChange()"
+    (changed)="changed.emit()"
+  />
+
+  <div class="field-item">
+    <label class="field-label">{{ 'connectors.editor.toolSummaryLabel' | t }}</label>
+    <input
+      type="text"
+      class="field-input mono"
+      [placeholder]="'connectors.editor.toolSummaryPlaceholder' | t"
+      formControlName="summary"
+      (input)="changed.emit()"
+      [class.has-error]="hasError(group().controls.summary)"
+    />
+    @if (hasError(group().controls.summary)) {
+      <span class="err-text">{{ 'connectors.editor.errorRequired' | t }}</span>
+    } @else {
+      <span class="field-hint">{{ 'connectors.editor.toolSummaryHint' | t }}</span>
+    }
+  </div>
+
+  <div class="limits-section">
+    <span class="sub-title">{{ 'connectors.editor.toolLimitsTitle' | t }}</span>
+    <div class="fields-grid-3">
+      <div class="field-item">
+        <label class="field-label">{{ 'connectors.editor.cacheTtlLabel' | t }}</label>
+        <input type="number" min="0" class="field-input" placeholder="86400" formControlName="cacheTtlSeconds" />
+      </div>
+      <div class="field-item">
+        <label class="field-label">{{ 'connectors.editor.timeoutMsLabel' | t }}</label>
+        <input type="number" min="100" class="field-input" placeholder="5000" formControlName="timeoutMs" />
+      </div>
+      <div class="field-item">
+        <label class="field-label">{{ 'connectors.editor.ratePerMinuteLabel' | t }}</label>
+        <input type="number" min="1" class="field-input" placeholder="60" formControlName="ratePerMinute" />
+      </div>
+    </div>
+  </div>
+</div>

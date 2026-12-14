@@ -62,15 +62,23 @@ public class ApiClientStore {
         return ++lookups <= maxLookupsPerSecond;
     }
 
-    public Optional<ApiClient> findByKey(String key) {
+    /** Ключ уже найден и лежит в кэше — без обращения к БД. */
+    public boolean cached(String key) {
+        return byHash.getIfPresent(HexFormat.of().formatHex(ApiKeys.hash(key))) != null;
+    }
+
+    public KeyLookup lookup(String key) {
         byte[] hash = ApiKeys.hash(key);
         String hex = HexFormat.of().formatHex(hash);
         ApiClient cached = byHash.getIfPresent(hex);
         if (cached != null) {
-            return Optional.of(cached);
+            return KeyLookup.found(cached);
         }
-        if (misses.getIfPresent(hex) != null || !lookupAllowed()) {
-            return Optional.empty();
+        if (misses.getIfPresent(hex) != null) {
+            return KeyLookup.NOT_FOUND;
+        }
+        if (!lookupAllowed()) {
+            return KeyLookup.BUSY;
         }
         Optional<ApiClient> found = jdbc.sql("SELECT *, allowed_networks::text[] AS networks_text FROM api_clients "
                         + "WHERE key_hash = :hash OR (previous_key_hash = :hash AND previous_key_until > now())")
@@ -78,7 +86,7 @@ public class ApiClientStore {
                 .query(this::map)
                 .optional();
         found.ifPresentOrElse(c -> byHash.put(hex, c), () -> misses.put(hex, Boolean.TRUE));
-        return found;
+        return found.map(KeyLookup::found).orElse(KeyLookup.NOT_FOUND);
     }
 
     /** Время последнего вызова — не чаще раза в минуту на ключ, чтобы не писать в БД на каждый вызов. */
@@ -97,10 +105,10 @@ public class ApiClientStore {
         String key = ApiKeys.generate();
         String id = "cli_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         jdbc.sql("""
-                INSERT INTO api_clients (id, owner, key_prefix, key_hash, scopes, roles, denied_tools, rate_limits, read_only,
-                                         expires_at, kind, allowed_networks, decoy)
-                VALUES (:id, :owner, :prefix, :hash, :scopes, :roles, :denied, CAST(:limits AS jsonb), :readOnly,
-                        :expires, :kind, CAST(:networks AS cidr[]), :decoy)
+                INSERT INTO api_clients (id, owner, key_prefix, key_hash, scopes, roles, denied_tools, denied_fields, rate_limits, read_only,
+                                         expires_at, kind, allowed_networks, decoy, geo_policy, geo_reason)
+                VALUES (:id, :owner, :prefix, :hash, :scopes, :roles, :denied, CAST(:fields AS jsonb), CAST(:limits AS jsonb), :readOnly,
+                        :expires, :kind, CAST(:networks AS cidr[]), :decoy, :geoPolicy, :geoReason)
                 """)
                 .param("id", id)
                 .param("owner", request.owner())
@@ -109,12 +117,15 @@ public class ApiClientStore {
                 .param("scopes", request.scopes().toArray(String[]::new))
                 .param("roles", request.roles().toArray(String[]::new))
                 .param("denied", request.deniedTools().toArray(String[]::new))
+                .param("fields", json.writeValueAsString(request.deniedFields()))
                 .param("limits", json.writeValueAsString(request.rateLimits()))
                 .param("readOnly", request.readOnly())
                 .param("expires", request.expiresAt() == null ? null : Timestamp.from(request.expiresAt()))
                 .param("kind", request.kind().db())
                 .param("networks", request.allowedNetworks().toArray(String[]::new))
                 .param("decoy", request.decoy())
+                .param("geoPolicy", (request.geo() == null ? ApiClient.GeoPolicy.RU_ONLY : request.geo()).db())
+                .param("geoReason", request.geoReason())
                 .update();
         return new IssuedKey(id, key);
     }
@@ -129,9 +140,24 @@ public class ApiClientStore {
     }
 
     public boolean resume(String clientId) {
-        int changed = jdbc.sql("UPDATE api_clients SET suspended_at = NULL, suspended_reason = NULL "
-                        + "WHERE id = :id AND suspended_at IS NOT NULL")
-                .param("id", clientId).update();
+        return resume(clientId, null, null);
+    }
+
+    public boolean resume(String clientId, ApiClient.GeoPolicy geo, String geoReason) {
+        // Отсчёт неактивности — заново с момента снятия, иначе ночная уборка приостановит ключ снова
+        int changed;
+        if (geo != null) {
+            changed = jdbc.sql("UPDATE api_clients SET suspended_at = NULL, suspended_reason = NULL, last_used_at = now(), "
+                            + "geo_policy = :geoPolicy, geo_reason = :geoReason WHERE id = :id AND suspended_at IS NOT NULL")
+                    .param("id", clientId)
+                    .param("geoPolicy", geo.db())
+                    .param("geoReason", geoReason)
+                    .update();
+        } else {
+            changed = jdbc.sql("UPDATE api_clients SET suspended_at = NULL, suspended_reason = NULL, last_used_at = now() "
+                            + "WHERE id = :id AND suspended_at IS NOT NULL")
+                    .param("id", clientId).update();
+        }
         invalidate(clientId);
         return changed > 0;
     }
@@ -154,6 +180,8 @@ public class ApiClientStore {
     ApiClient map(ResultSet rs, int row) throws SQLException {
         Timestamp expires = rs.getTimestamp("expires_at");
         Timestamp suspended = rs.getTimestamp("suspended_at");
+        String geoStr = rs.getString("geo_policy");
+        ApiClient.GeoPolicy geo = geoStr != null ? ApiClient.GeoPolicy.fromDb(geoStr) : ApiClient.GeoPolicy.RU_ONLY;
         return new ApiClient(
                 rs.getString("id"),
                 rs.getString("owner"),
@@ -161,6 +189,7 @@ public class ApiClientStore {
                 strings(rs.getArray("scopes")),
                 strings(rs.getArray("roles")),
                 strings(rs.getArray("denied_tools")),
+                fields(rs.getString("denied_fields")),
                 json.readValue(rs.getString("rate_limits"), new TypeReference<Map<String, Integer>>() { }),
                 rs.getBoolean("read_only"),
                 rs.getBoolean("enabled"),
@@ -168,7 +197,13 @@ public class ApiClientStore {
                 ApiClient.Kind.fromDb(rs.getString("kind")),
                 List.copyOf(strings(rs.getArray("networks_text"))),
                 suspended == null ? null : suspended.toInstant(),
-                rs.getBoolean("decoy"));
+                rs.getBoolean("decoy"),
+                geo,
+                rs.getString("geo_reason"));
+    }
+
+    private Map<String, Set<String>> fields(String column) {
+        return column == null ? Map.of() : json.readValue(column, new TypeReference<Map<String, Set<String>>>() { });
     }
 
     private static Set<String> strings(Array array) throws SQLException {
@@ -176,8 +211,10 @@ public class ApiClientStore {
     }
 
     public record NewClient(String owner, Set<String> scopes, Set<String> roles, Set<String> deniedTools,
+                            Map<String, Set<String>> deniedFields,
                             Map<String, Integer> rateLimits, boolean readOnly, Instant expiresAt,
-                            ApiClient.Kind kind, List<String> allowedNetworks, boolean decoy) {
+                            ApiClient.Kind kind, List<String> allowedNetworks, boolean decoy,
+                            ApiClient.GeoPolicy geo, String geoReason) {
     }
 
     public record IssuedKey(String clientId, String key) {

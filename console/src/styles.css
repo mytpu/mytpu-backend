@@ -1,0 +1,192 @@
+@import './theme/tokens.css';
+@import '@fontsource/onest/400.css';
+@import '@fontsource/onest/500.css';
+@import '@fontsource/onest/600.css';
+@import '@fontsource/onest/700.css';
+@import '@fontsource/onest/800.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Полосы прокрутки в цвет темы: в тёмной теме не белые */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Смена темы: плавная смена кадра (View Transitions), только прозрачность */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-slow);
+  animation-timing-function: var(--ease, ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+/* Появление и скрытие. Классы ставит Angular: animate.enter="m-…-enter" animate.leave="m-…-leave".
+   Появление — --dur-base, скрытие короче — --dur-fast; при reduced-motion анимаций нет. */
+@keyframes m-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes m-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes m-pop-in {
+  from { opacity: 0; transform: translateY(var(--motion-shift)) scale(var(--motion-scale)); }
+}
+
+@keyframes m-pop-out {
+  to { opacity: 0; transform: scale(var(--motion-scale)); }
+}
+
+@keyframes m-rise-in {
+  from { opacity: 0; transform: translateY(var(--m-shift, var(--motion-shift))); }
+}
+
+@keyframes m-sink-out {
+  to { opacity: 0; transform: translateY(var(--m-shift, var(--motion-shift))); }
+}
+
+/* Смена страниц: роутер вставляет компонент страницы сразу после router-outlet */
+router-outlet + * {
+  animation: m-rise-in var(--dur-base) var(--ease-out);
+}
+
+/* Диалог: на подложке (или на хосте компонента-диалога) — затемнение, окно app-dialog — с увеличением.
+   Хост — display: block, иначе у встроенного элемента не работает прозрачность. */
+.m-dialog-enter,
+.m-dialog-leave {
+  display: block;
+}
+
+/* Уходящий элемент не ловит клики: Angular может убрать его из DOM позже конца анимации */
+.m-dialog-leave,
+.m-toast-leave,
+.m-reveal-leave {
+  pointer-events: none;
+}
+
+.m-dialog-enter {
+  animation: m-fade-in var(--dur-base) var(--ease-out);
+}
+
+.m-dialog-enter app-dialog {
+  animation: m-pop-in var(--dur-base) var(--ease-out);
+}
+
+.m-dialog-leave {
+  animation: m-fade-out var(--dur-fast) var(--ease-in) forwards;
+}
+
+.m-dialog-leave app-dialog {
+  animation: m-pop-out var(--dur-fast) var(--ease-in) forwards;
+}
+
+/* Тост у нижнего края: выезжает снизу и уезжает вниз */
+.m-toast-enter {
+  --m-shift: var(--motion-shift-toast);
+  animation: m-rise-in var(--dur-base) var(--ease-out);
+}
+
+.m-toast-leave {
+  --m-shift: var(--motion-shift-toast);
+  animation: m-sink-out var(--dur-fast) var(--ease-in) forwards;
+}
+
+/* Блок внутри страницы: панель, результат, ошибка, шаг мастера */
+.m-reveal-enter {
+  animation: m-rise-in var(--dur-base) var(--ease-out);
+}
+
+.m-reveal-leave {
+  animation: m-fade-out var(--dur-fast) var(--ease-in) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  router-outlet + *,
+  .m-dialog-enter,
+  .m-dialog-enter app-dialog,
+  .m-dialog-leave,
+  .m-dialog-leave app-dialog,
+  .m-toast-enter,
+  .m-toast-leave,
+  .m-reveal-enter,
+  .m-reveal-leave {
+    animation: none;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--green-action);
+  outline-offset: 2px;
+}
+
+/* Поля и списки фильтров: стили компонентов (с атрибутом инкапсуляции — специфичнее глобальных) снимают outline,
+   и фокус с клавиатуры пропадал. Не для app-field: там фокус рисует рамка .input-box:focus-within. */
+input:focus-visible:not(.input-box input),
+select:focus-visible,
+textarea:focus-visible:not(.input-box textarea) {
+  outline: 2px solid var(--green-action) !important;
+  outline-offset: 1px;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}

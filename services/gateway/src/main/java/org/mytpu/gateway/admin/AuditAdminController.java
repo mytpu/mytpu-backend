@@ -10,6 +10,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Set;
 
+import org.mytpu.gateway.runtime.Messages;
 import org.mytpu.gateway.stats.JournalQueries;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -27,21 +28,41 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 public class AuditAdminController {
     private static final Set<String> OUTCOMES = Set.of("ok", "needs_choice", "denied", "failed");
     private static final int MAX_CSV_ROWS = 100_000;
+    private static final int MAX_TIME = 64;
     private static final Duration DEFAULT_WINDOW = Duration.ofDays(1);
     private static final Duration MAX_WINDOW = Duration.ofDays(180);
 
     private final JournalQueries journal;
+    private final Messages messages;
 
-    public AuditAdminController(JournalQueries journal) {
+    public AuditAdminController(JournalQueries journal, Messages messages) {
         this.journal = journal;
+        this.messages = messages;
     }
 
     @GetMapping("/admin/api/audit")
-    public List<JournalQueries.CallRow> calls(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
-                                              @RequestParam(required = false) String client, @RequestParam(required = false) String tool,
-                                              @RequestParam(required = false) String outcome, @RequestParam(required = false) Long before,
-                                              @RequestParam(defaultValue = "50") int limit) {
-        return journal.calls(filter(from, to, client, tool, outcome, before), page(limit));
+    public List<CallView> calls(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                                @RequestParam(required = false) String client, @RequestParam(required = false) String tool,
+                                @RequestParam(required = false) String outcome, @RequestParam(required = false) Long before,
+                                @RequestParam(defaultValue = "50") int limit) {
+        return journal.calls(filter(from, to, client, tool, outcome, before), page(limit)).stream().map(this::view).toList();
+    }
+
+    /**
+     * Строка журнала для консоли: тот же набор полей плюс человеческий текст ошибки ({@code audit.error.*}).
+     * Текст для администратора отдельный от {@code error.*}: там инструкции модели, а не человеку.
+     * Если текста нет — {@code error} = null, консоль покажет код.
+     */
+    public record CallView(long id, Instant at, String requestId, String clientId, String channel, String tool,
+                           String argsHash, String outcome, String errorCode, String error, boolean cacheHit, int durationMs) {
+    }
+
+    private CallView view(JournalQueries.CallRow row) {
+        String error = row.errorCode() == null || row.errorCode().isBlank()
+                ? null
+                : messages.optional("audit.error." + row.errorCode());
+        return new CallView(row.id(), row.at(), row.requestId(), row.clientId(), row.channel(), row.tool(),
+                row.argsHash(), row.outcome(), row.errorCode(), error, row.cacheHit(), row.durationMs());
     }
 
     @GetMapping("/admin/api/audit.csv")
@@ -89,6 +110,10 @@ public class AuditAdminController {
     }
 
     private static Instant[] window(String from, String to) {
+        // Длину проверяем до разбора: строка запроса приходит из сети и не должна решать, сколько работы у парсера
+        if ((from != null && from.length() > MAX_TIME) || (to != null && to.length() > MAX_TIME)) {
+            throw AdminException.badRequest("time_format");
+        }
         try {
             Instant end = to == null || to.isBlank() ? Instant.now() : Instant.parse(to);
             Instant start = from == null || from.isBlank() ? end.minus(DEFAULT_WINDOW) : Instant.parse(from);

@@ -1,0 +1,17 @@
+# Локальный стенд. Ключ модели задаётся через ML_API_KEY или файл ml_api_key.
+server:
+  address: 127.0.0.1
+  port: ${PORT:8082}
+
+spring:
+  ai:
+    openai:
+      base-url: ${ML_BASE_URL:http://127.0.0.1:8090/v1}
+      chat:
+        options:
+          model: ${ML_CHAT_MODEL:tpu-assistant}
+
+mytpu:
+  assistant:
+    gateway-url: ${GATEWAY_URL:https://localhost:8081}
+    identity-url: ${ASSISTANT_IDENTITY_URL:http://127.0.0.1:8084}

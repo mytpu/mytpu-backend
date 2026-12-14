@@ -48,8 +48,10 @@ management:
         include: health
 
 mytpu:
-  # API консоли (/admin/api/**) — только с этих сетей; до входа через ТПУ — localhost (SSH-туннель)
+  # API консоли (/admin/api/**, /internal/**) — только на своём порту и только соединениям с этих сетей (адрес соединения,
+  # не X-Forwarded-For); на основном порту — 404. В Docker соединение с хоста приходит с адреса шлюза сети edge
   admin:
+    port: ${ADMIN_PORT:8090}
     allowed-networks: ${ADMIN_ALLOWED_NETWORKS:127.0.0.1/32,::1/128}
   # Коннекторы из консоли: свои запрещённые сети (сети Docker вне частных диапазонов), сверка публикаций между экземплярами
   connectors:
@@ -70,7 +72,13 @@ mytpu:
       client-calls-per-minute: 600
     access:
       max-failures-per-minute: 30
-      # Поисков ключа в БД в секунду (не из кэша); сверх — 401 без БД
+      # То же по широкой подсети (/24 IPv4, /48 IPv6): у кого IPv6 /48, у того 65 536 адресов /64
+      max-failures-per-subnet-per-minute: 300
+      # Одновременных запросов /mcp на ключ; сверх — 429 too_many_concurrent
+      max-concurrent-per-key: 8
+      # Одновременных запросов /chat на сервисный ключ помощника (один ключ на всех студентов)
+      max-concurrent-chat: 64
+      # Поисков ключа в БД в секунду (не из кэша); сверх — 503 key_lookup_busy без БД
       max-key-lookups-per-second: 50
       # Ключи v1 (без контрольной суммы) принимаются до этой даты (ГГГГ-ММ-ДД); пусто — без срока
       v1-keys-until: ${V1_KEYS_UNTIL:}
@@ -83,8 +91,45 @@ mytpu:
       max-events-per-minute: 20
       # Одновременных фоновых записей учёта; лишние отбрасываются
       background-writes: 2
+    # Жизненный цикл мастер-ключей (сроки, неактивность, напоминания, самоперевыпуск)
+    keys:
+      # Сроки действия по типам ключей: по умолчанию и максимум (в днях)
+      ttl:
+        person: {default-days: 30, max-days: 90}
+        server: {default-days: 90, max-days: 365}
+        demo: {default-days: 7, max-days: 14}
+      # Предел срока ключа без указания сетей (в днях)
+      max-days-without-networks: 30
+      # Срок действия ключа-ловушки (в днях)
+      decoy-days: 365
+      # Приостановка ключа после неактивности
+      inactive-after: 45d
+      # Отзыв ни разу не использованного ключа через этот срок; не задано — выключено
+      # revoke-unused-after: 14d
+      # Дни до конца срока ключа для предупреждений
+      expiry-warn-days: [14, 3]
+      # Переходный срок старого ключа при самоперевыпуске
+      self-rotate-grace: 24h
+      # Минимальный интервал между самоперевыпусками
+      self-rotate-every: 1d
+      # Расписание ночной проверки неактивности и истечения ключей
+      housekeeping-cron: "0 15 4 * * *"
+      # Ограничение по странам: база DB-IP Country Lite (CC BY 4.0, «IP Geolocation by DB-IP», обновлять раз в месяц)
+      geo:
+        enabled: ${KEY_GEO_ENABLED:false}
+        db-path: ${KEY_GEO_DB:/geo/dbip-country-lite.mmdb}
+        allowed-countries: [RU]
+        unknown-event-every: 1h
+        error-log-every: 10m
+      # Оповещения о событиях ключей (ловушки, группы, всплески подсетей, истечение, вызов из-за рубежа)
+      alerts:
+        events: [key.decoy_used, key.group_suspended, key.network_burst, key.expiring, key.self_rotated, key.foreign_country]
+        timeout: 5s
+        repeat-after: 10m
     mcp:
       max-body-bytes: 65536
+      # Origin страниц, которым можно звать /mcp из браузера (через запятую); пусто — никому. Без Origin — как раньше
+      allowed-origins: ${MCP_ALLOWED_ORIGINS:}
     # Адрес шлюза для команды claude mcp add в консоли
     public-url: ${GATEWAY_PUBLIC_URL:http://127.0.0.1:8081}
     # Выдача личного внешним агентам (specs/personal-data-for-agents)
