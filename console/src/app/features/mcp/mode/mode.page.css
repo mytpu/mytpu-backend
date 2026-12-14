@@ -15,10 +15,15 @@
   gap: var(--space-4);
 }
 
-.change-card-body {
+/* Панель смены режима появляется прямо под карточками, без диалога */
+.mode-change {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-tile);
+  border: 1px solid var(--border-tile);
+  border-radius: var(--radius-card);
 }
 
 .field-item {
@@ -64,6 +69,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  justify-content: flex-end;
 }
 
 .history-empty {

@@ -51,8 +51,10 @@ import { Component, input } from '@angular/core';
       display: block;
     }
     .cell.corner {
-      background: var(--logo-corner);
+      /* Углы — чёрные (в тёмной теме остаётся токен, иначе квадраты пропадают) */
+      background: #0B0B0C;
     }
+    :host-context(:root[data-theme='dark']) .cell.corner { background: var(--logo-corner); }
     .cell.cross {
       background: var(--logo-cross);
     }

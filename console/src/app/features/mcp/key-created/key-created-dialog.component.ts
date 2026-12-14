@@ -38,7 +38,7 @@ export class KeyCreatedDialogComponent {
     const o = this.owner();
     const sc = this.scopes().join(', ');
     const exp = this.expires();
-    return [o, sc, exp ? `до ${exp}` : ''].filter(Boolean).join(' · ');
+    return [o, sc, exp ? `до ${exp}` : ''].filter(Boolean).join(' — ');
   });
 
   copyKey(): void {

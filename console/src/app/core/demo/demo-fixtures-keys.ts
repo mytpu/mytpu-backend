@@ -45,40 +45,40 @@ export const INITIAL_KEYS: KeyView[] = [
   key('k-decoy-infra', 'Инфраструктура Caddy (ловушка)', 'mtpu_dec2', 'server', ['docs.read', 'rasp.read'], {
     decoy: true, networks: ['172.16.0.0/12'], lastUsedAt: null, calls30d: 0,
   }),
-  key('k-stud-bot', 'Студсовет · Telegram-бот', 'mtpu_stbt', 'server', ['rasp.read'], {
+  key('k-stud-bot', 'Студсовет — Telegram-бот', 'mtpu_stbt', 'server', ['rasp.read'], {
     networks: ['10.2.14.0/24'], suspended: true, expiresAt: '2027-04-15T00:00:00Z', calls30d: 342,
   }),
-  key('k-us-proxy', 'Смирнов А. В. · мобильный клиент', 'mtpu_smrn', 'person', ['rasp.read', 'docs.read'], {
+  key('k-us-proxy', 'Смирнов А. В. — мобильный клиент', 'mtpu_smrn', 'person', ['rasp.read', 'docs.read'], {
     readOnly: false, suspended: true, expiresAt: '2026-11-20T00:00:00Z', calls30d: 89,
   }),
-  key('k-revoked-dev', 'Кузнецов П. С. · старый ноутбук', 'mtpu_kznt', 'person', ['rasp.read'], {
+  key('k-revoked-dev', 'Кузнецов П. С. — старый ноутбук', 'mtpu_kznt', 'person', ['rasp.read'], {
     enabled: false, expiresAt: '2026-09-01T00:00:00Z', calls30d: 0,
   }),
-  key('k-exp-grad', 'Выпускной проект · ИШПР', 'mtpu_vypk', 'demo', ['docs.read'], {
+  key('k-exp-grad', 'Выпускной проект — ИШПР', 'mtpu_vypk', 'demo', ['docs.read'], {
     expiresAt: '2026-11-06T12:00:00Z', calls30d: 45,
   }),
   key('k-exp-olymp', 'Олимпиадный портал ТПУ', 'mtpu_olmp', 'server', ['rasp.read'], {
     networks: ['176.108.244.0/24'], expiresAt: '2026-11-12T18:00:00Z', calls30d: 890,
   }),
-  key('k-admin-console', 'Демидов А. В. · консоль администратора', 'mtpu_admn', 'person', ['docs.read', 'rasp.read'], {
+  key('k-admin-console', 'Демидов А. В. — консоль администратора', 'mtpu_admn', 'person', ['docs.read', 'rasp.read'], {
     roles: ['console.admin'], readOnly: false, calls30d: 54,
   }),
-  key('k-viewer-console', 'Аудитор ИБ · консоль наблюдателя', 'mtpu_view', 'person', [], {
+  key('k-viewer-console', 'Аудитор ИБ — консоль наблюдателя', 'mtpu_view', 'person', [], {
     roles: ['console.viewer'], calls30d: 12,
   }),
-  key('k-dekanat-bot', 'Деканат ИШИТР · бот расписания', 'mtpu_dkit', 'server', ['rasp.read'], {
+  key('k-dekanat-bot', 'Деканат ИШИТР — бот расписания', 'mtpu_dkit', 'server', ['rasp.read'], {
     networks: ['10.2.0.0/16'], expiresAt: '2027-05-01T00:00:00Z', calls30d: 1240,
   }),
-  key('k-lib-search', 'НТБ ТПУ · поисковый агент', 'mtpu_ntbl', 'server', ['docs.read'], {
+  key('k-lib-search', 'НТБ ТПУ — поисковый агент', 'mtpu_ntbl', 'server', ['docs.read'], {
     networks: ['176.108.244.0/24'], expiresAt: '2027-08-10T00:00:00Z', calls30d: 940,
   }),
-  key('k-dorm-kiosk', 'Общежитие №8 · инфомат', 'mtpu_kios', 'server', ['rasp.read'], {
+  key('k-dorm-kiosk', 'Общежитие №8 — инфомат', 'mtpu_kios', 'server', ['rasp.read'], {
     networks: ['192.168.88.0/24'], expiresAt: '2027-03-20T00:00:00Z', calls30d: 680,
   }),
-  key('k-prof-petrov', 'Петров В. М. · научная группа LLM', 'mtpu_ptrv', 'person', ['docs.read', 'rasp.read'], {
+  key('k-prof-petrov', 'Петров В. М. — научная группа LLM', 'mtpu_ptrv', 'person', ['docs.read', 'rasp.read'], {
     expiresAt: '2026-12-31T00:00:00Z', geo: 'any', geoReason: 'Командировка в Казахстан (научная конференция)', calls30d: 310,
   }),
-  key('k-demo-hackathon', 'Хакатон Томск 2026 · команда Альфа', 'mtpu_hck1', 'demo', ['rasp.read'], {
+  key('k-demo-hackathon', 'Хакатон Томск 2026 — команда Альфа', 'mtpu_hck1', 'demo', ['rasp.read'], {
     expiresAt: '2026-11-15T00:00:00Z', calls30d: 120,
   }),
   key('k-ai-assistant', 'Мобильный ассистент Мой ТПУ', 'mtpu_asst', 'server', ['rasp.read', 'docs.read'], {

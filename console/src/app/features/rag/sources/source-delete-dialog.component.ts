@@ -17,7 +17,7 @@ import { SourceItem } from './sources.model';
         <div class="dialog-body">
           <div class="source-card">
             <span class="source-name">{{ source().title }}</span>
-            <span class="source-sub">{{ source().address }} · {{ source().documents }} {{ 'rag.common.documents' | t }}</span>
+            <span class="source-sub">{{ source().address }} — {{ source().documents }} {{ 'rag.common.documents' | t }}</span>
           </div>
           <p class="dialog-desc">{{ 'rag.sources.deleteConfirmDesc' | t }}</p>
         </div>

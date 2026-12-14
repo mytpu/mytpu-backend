@@ -14,13 +14,6 @@ import { IconComponent } from '../../../ui/icon/icon.component';
           <app-icon name="target" [size]="18" class="stat-icon" />
         </div>
         <div class="stat-value">{{ decoyCount() }}</div>
-        <div class="stat-sub">
-          @if (decoyCount() > 0 && decoyPlace()) {
-            {{ 'mcp.events.statDecoySub' | t: { place: decoyPlace() } }}
-          } @else {
-            {{ 'mcp.events.statDecoyNone' | t }}
-          }
-        </div>
       </div>
 
       <div class="stat-card warn">
@@ -29,9 +22,6 @@ import { IconComponent } from '../../../ui/icon/icon.component';
           <app-icon name="lock" [size]="18" class="stat-icon" />
         </div>
         <div class="stat-value">{{ suspendedCount() }}</div>
-        <div class="stat-sub">
-          {{ 'mcp.events.statSuspendedSub' | t: { decoyCount: groupSuspendedCount(), inactivityCount: inactiveCount(), otherCount: otherSuspendedCount() } }}
-        </div>
       </div>
 
       <div class="stat-card warn">
@@ -40,7 +30,6 @@ import { IconComponent } from '../../../ui/icon/icon.component';
           <app-icon name="clock" [size]="18" class="stat-icon" />
         </div>
         <div class="stat-value">{{ expiringCount() }}</div>
-        <div class="stat-sub">{{ 'mcp.events.statExpiringSub' | t }}</div>
       </div>
 
       <div class="stat-card info">
@@ -49,7 +38,6 @@ import { IconComponent } from '../../../ui/icon/icon.component';
           <app-icon name="refresh" [size]="18" class="stat-icon" />
         </div>
         <div class="stat-value">{{ selfRotatedCount() }}</div>
-        <div class="stat-sub">{{ 'mcp.events.statSelfRotatedSub' | t }}</div>
       </div>
     </div>
   `,
@@ -101,8 +89,9 @@ import { IconComponent } from '../../../ui/icon/icon.component';
       text-overflow: ellipsis;
     }
     .stat-card.danger {
-      border-color: var(--danger-text);
-      background: var(--danger-soft);
+      /* Обычная карточка, но текст и число — красные */
+      border: 1px solid var(--border-tile);
+      background: var(--bg-tile);
     }
     .stat-card.danger .stat-value,
     .stat-card.danger .stat-icon {

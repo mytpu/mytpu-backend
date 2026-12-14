@@ -49,7 +49,7 @@ import { IconComponent } from '../../../ui/icon/icon.component';
           [class.active]="statusFilter() === 'active'"
           (click)="statusFilter.set('active')"
         >
-          {{ 'mcp.keys.filterActive' | t }} · {{ activeCount() }}
+          {{ 'mcp.keys.filterActive' | t }} — {{ activeCount() }}
         </button>
         <button
           type="button"
@@ -57,7 +57,7 @@ import { IconComponent } from '../../../ui/icon/icon.component';
           [class.active]="statusFilter() === 'expiring'"
           (click)="statusFilter.set('expiring')"
         >
-          {{ 'mcp.keys.filterExpiring' | t }} · {{ expiringCount() }}
+          {{ 'mcp.keys.filterExpiring' | t }} — {{ expiringCount() }}
         </button>
         <button
           type="button"
@@ -65,7 +65,7 @@ import { IconComponent } from '../../../ui/icon/icon.component';
           [class.active]="statusFilter() === 'revoked'"
           (click)="statusFilter.set('revoked')"
         >
-          {{ 'mcp.keys.filterRevoked' | t }} · {{ revokedCount() }}
+          {{ 'mcp.keys.filterRevoked' | t }} — {{ revokedCount() }}
         </button>
       </div>
 

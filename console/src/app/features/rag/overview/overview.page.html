@@ -1,9 +1,5 @@
 <div class="overview-page">
   <div class="header-row">
-    <div class="title-group">
-      <h1 class="page-title">{{ 'rag.overview.title' | t }}</h1>
-      <p class="page-subtitle">{{ 'rag.overview.meta' | t }}</p>
-    </div>
     <app-button
       kind="primary"
       icon="upload"
@@ -149,7 +145,7 @@
           @for (m of misses(); track m.query) {
             <div class="miss-item">
               <span class="miss-query">{{ m.query }}</span>
-              <app-badge [kind]="m.count > 10 ? 'warn' : 'neutral'">
+            <app-badge [kind]="m.count > 10 ? 'warn' : 'neutral'" [bordered]="false">
                 {{ 'rag.overview.times' | t: { count: m.count } }}
               </app-badge>
             </div>
@@ -165,7 +161,7 @@
               <div class="job-info">
                 <span class="job-title">{{ j.title || ('#' + j.id) }}</span>
                 <span class="job-meta">
-                  {{ j.status === 'done' ? ('rag.overview.jobReady' | t) : j.status }} · {{ j.chunks || 0 }} {{ 'rag.common.chunks' | t }}
+                  {{ j.status === 'done' ? ('rag.overview.jobReady' | t) : j.status }} — {{ j.chunks || 0 }} {{ 'rag.common.chunks' | t }}
                 </span>
               </div>
             </div>

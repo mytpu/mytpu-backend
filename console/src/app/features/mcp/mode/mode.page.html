@@ -23,8 +23,8 @@
         (modeSelect)="onModeSelect($event)"
       />
 
-      <app-card [label]="'mcp.mode.cardTitle' | t" icon="shield">
-        <div class="change-card-body">
+      @if (selectedTargetMode() !== cur.mode) {
+        <div class="mode-change">
           <div class="field-item">
             <label class="field-label">{{ 'mcp.mode.reasonLabel' | t }}</label>
             <input
@@ -42,16 +42,19 @@
           }
 
           <div class="actions-row">
+            <app-button kind="quiet" [disabled]="submitting()" (btnClick)="cancelChange()">
+              {{ 'actions.cancel' | t }}
+            </app-button>
             <app-button
               kind="primary"
-              [disabled]="!canChange() || submitting() || selectedTargetMode() === cur.mode || !draftReason().trim()"
-              (btnClick)="openChangeDialog()"
+              [disabled]="!canChange() || submitting() || !draftReason().trim()"
+              (btnClick)="confirmModeChange(draftReason())"
             >
               {{ 'mcp.mode.btnApply' | t }}
             </app-button>
           </div>
         </div>
-      </app-card>
+      }
 
       <app-card [label]="'mcp.mode.historyLabel' | t" icon="clock">
         @if (history().length === 0) {
@@ -62,7 +65,7 @@
               <tr>
                 <td class="date-cell">{{ formatDate(row.at) }}</td>
                 <td>
-                  <app-badge kind="graphite">{{ row.mode }}</app-badge>
+                  <app-badge kind="graphite">{{ modeTitle(row.mode) }}</app-badge>
                 </td>
                 <td class="reason-cell">{{ row.reason }}</td>
                 <td>
@@ -76,15 +79,4 @@
     }
   }
 
-  @if (showConfirmDialog()) {
-    <app-mode-dialog
-      animate.enter="m-dialog-enter"
-      animate.leave="m-dialog-leave"
-      [targetMode]="selectedTargetMode()"
-      [initialReason]="draftReason()"
-      [submitting]="submitting()"
-      (confirm)="confirmModeChange($event)"
-      (cancel)="showConfirmDialog.set(false)"
-    />
-  }
 </div>
