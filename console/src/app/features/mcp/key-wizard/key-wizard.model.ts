@@ -11,6 +11,12 @@ export interface ToolCatalogView {
   cacheTtlSeconds: number;
   timeoutMs: number;
   ratePerMinute: number;
+  fields?: FieldCatalogView[];
+}
+
+export interface FieldCatalogView {
+  name: string;
+  sensitivity: string;
 }
 
 export interface IntegrationCatalogView {
@@ -23,6 +29,7 @@ export interface NewKeyBody {
   scopes: string[];
   roles?: string[];
   deniedTools?: string[];
+  deniedFields?: Record<string, string[]>;
   rateLimits?: Record<string, number>;
   write?: boolean;
   days?: number;
@@ -36,6 +43,7 @@ export interface NewKeyBody {
 export interface PermissionsChangeBody {
   scopes: string[];
   deniedTools?: string[];
+  deniedFields?: Record<string, string[]>;
   rateLimits?: Record<string, number>;
   readOnly?: boolean;
   networks?: string[];

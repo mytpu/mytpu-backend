@@ -27,6 +27,7 @@
             [catalog]="catalog()"
             [(selectedScopes)]="selectedScopes"
             [(deniedTools)]="deniedTools"
+            [(deniedFields)]="deniedFields"
           />
           @if (fieldErrors()['scopes']) {
             <span animate.enter="m-reveal-enter" class="field-error">{{ fieldErrors()['scopes'] }}</span>

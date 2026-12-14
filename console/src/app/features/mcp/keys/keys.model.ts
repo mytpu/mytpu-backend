@@ -9,6 +9,7 @@ export interface KeyView {
   scopes: string[];
   roles: string[];
   deniedTools: string[];
+  deniedFields?: Record<string, string[]>;
   rateLimits: Record<string, number>;
   readOnly: boolean;
   enabled: boolean;
