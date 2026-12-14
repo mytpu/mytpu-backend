@@ -66,3 +66,16 @@
 mvn -q -pl services/assistant -am package -DskipTests
 docker compose -f deploy/compose.dev.yml up -d --build assistant      # http://127.0.0.1:8082
 ```
+
+## Замер качества (профиль `eval`)
+
+Профиль `eval` прогоняет `src/main/resources/eval/questions.jsonl` через тот же путь, что и чат (маршрутизатор,
+прямой путь, модель, инструменты, проверка ответа), печатает метрики и завершает процесс. Нужны живые ml-server и
+gateway — те же `ML_BASE_URL`, `ML_API_KEY`, `ML_CHAT_MODEL`, `GATEWAY_URL`, `assistant_gateway_key`:
+
+```bash
+java -jar services/assistant/target/assistant-1.0-SNAPSHOT.jar --spring.profiles.active=eval
+```
+
+Цены за 1 млн токенов задаются `ASSISTANT_EVAL_PROMPT_PRICE` и `ASSISTANT_EVAL_COMPLETION_PRICE`; без них отчёт
+показывает только токены. Метрики и пороги — `src/main/resources/eval/README.md`.

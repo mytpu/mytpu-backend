@@ -2,6 +2,7 @@ package org.mytpu.assistant.llm;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.mytpu.assistant.tools.ToolAnswer;
 
@@ -17,7 +18,10 @@ public final class ToolTrace {
     /** Больше вызовов за вопрос не нужно ни одному сценарию части А; защита от зацикливания модели. */
     static final int MAX_CALLS = 4;
 
-    public record Call(String tool, ToolAnswer answer) {
+    public record Call(String tool, Map<String, Object> arguments, ToolAnswer answer) {
+        public Call {
+            arguments = arguments == null ? Map.of() : Map.copyOf(arguments);
+        }
     }
 
     private final List<Call> calls = new ArrayList<>();
@@ -38,8 +42,8 @@ public final class ToolTrace {
         }
     }
 
-    public synchronized void record(String tool, ToolAnswer answer) {
-        calls.add(new Call(tool, answer));
+    public synchronized void record(String tool, Map<String, Object> arguments, ToolAnswer answer) {
+        calls.add(new Call(tool, arguments, answer));
     }
 
     public synchronized List<Call> calls() {

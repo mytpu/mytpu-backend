@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,12 +31,15 @@ import org.mytpu.assistant.dto.MetaEvent;
 import org.mytpu.assistant.dto.Source;
 import org.mytpu.assistant.errors.ChatErrorHandler;
 import org.mytpu.assistant.llm.ModelPath;
+import org.mytpu.assistant.llm.TokenUsage;
+import org.mytpu.assistant.llm.ToolTrace;
 import org.mytpu.assistant.normalize.QueryNormalizer;
 import org.mytpu.assistant.router.Intent;
 import org.mytpu.assistant.router.IntentRouter;
 import org.mytpu.assistant.router.Route;
 import org.mytpu.assistant.tools.DirectAnswerer;
 import org.mytpu.assistant.tools.DirectResult;
+import org.mytpu.assistant.tools.ToolAnswer;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.http.codec.ServerSentEvent;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -111,5 +115,40 @@ class ChatServiceTest {
         verify(directAnswerer, times(1)).answer(org.mockito.ArgumentMatchers.<Route>argThat(
                 r -> "8К31".equals(r.slots().get("group")) && "2026-11-02".equals(r.slots().get("date"))));
         verify(modelPath, never()).answer(any(), anyList(), anyMap(), any());
+    }
+
+    @Test
+    @DisplayName("trace прямого пути: фактический инструмент, аргументы-слоты и нулевые токены")
+    void traceDirectPathExposesToolCall() {
+        CardEvent card = new CardEvent("rasp_find", "10 корпус", JsonNodeFactory.instance.objectNode(), null);
+        when(directAnswerer.answer(any())).thenReturn(new DirectResult("10 корпус — пр. Ленина, 2", Optional.of(card),
+                List.of()));
+
+        ChatService.AnswerTrace trace = chatService.trace(new ChatRequest("где 10 корпус"));
+
+        assertEquals("direct", trace.outcome());
+        assertEquals(1, trace.calls().size());
+        assertEquals("rasp_find", trace.calls().getFirst().tool());
+        assertEquals("Учебный корпус № 10", trace.calls().getFirst().arguments().get("query"));
+        assertEquals(TokenUsage.ZERO, trace.usage());
+    }
+
+    @Test
+    @DisplayName("trace пути с моделью: вызовы инструментов с аргументами и токены")
+    void traceModelPathExposesCallsAndUsage() {
+        ToolTrace.Call call = new ToolTrace.Call("docs_search", Map.of("query", "справка"),
+                new ToolAnswer("Нашёл в «Справки»", JsonNodeFactory.instance.objectNode(), null, true, List.of()));
+        when(modelPath.answer(any(), anyList(), anyMap(), any()))
+                .thenReturn(new ModelPath.Outcome(DirectResult.textOnly("Ответ по документу"), "llm", List.of(call),
+                        new TokenUsage(12, 3)));
+
+        ChatService.AnswerTrace trace = chatService.trace(new ChatRequest("как получить справку об обучении"));
+
+        assertEquals("llm", trace.outcome());
+        assertEquals(1, trace.calls().size());
+        assertEquals("docs_search", trace.calls().getFirst().tool());
+        assertEquals("справка", trace.calls().getFirst().arguments().get("query"));
+        assertEquals(12, trace.usage().promptTokens());
+        assertEquals(3, trace.usage().completionTokens());
     }
 }

@@ -29,6 +29,8 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -71,17 +73,17 @@ public class ModelAnswerer {
         }
     }
 
-    /** Текст ответа модели; данные инструментов — в {@code trace}. Сбой, таймаут или отказ — {@link ModelGaveUp}. */
-    public String answer(String message, List<ConversationMessage> history, Map<String, String> slots, Route route,
-                         ToolTrace trace) {
+    /** Текст ответа модели и токены; данные инструментов — в {@code trace}. Сбой, таймаут или отказ — {@link ModelGaveUp}. */
+    public ModelReply answer(String message, List<ConversationMessage> history, Map<String, String> slots, Route route,
+                             ToolTrace trace) {
         if (!running.tryAcquire()) {
             throw new ModelGaveUp("busy");
         }
-        Future<String> call;
+        Future<ModelReply> call;
         try {
             call = calls.submit(() -> {
                 try {
-                    return chatClient.prompt()
+                    ChatResponse response = chatClient.prompt()
                             .system(system(slots))
                             .messages(history(history))
                             .user(message)
@@ -89,7 +91,15 @@ public class ModelAnswerer {
                             .toolCallbacks(tools.forRoute(route))
                             .toolContext(Map.of(GatewayToolCallback.TRACE, trace))
                             .call()
-                            .content();
+                            .chatResponse();
+                    String text = response == null || response.getResult() == null
+                            || response.getResult().getOutput() == null
+                            ? null
+                            : response.getResult().getOutput().getText();
+                    if (text == null || text.isBlank()) {
+                        throw new ModelGaveUp("empty_answer");
+                    }
+                    return new ModelReply(text.strip(), usage(response));
                 } finally {
                     running.release();
                 }
@@ -99,11 +109,7 @@ public class ModelAnswerer {
             throw new ModelGaveUp("busy", e);
         }
         try {
-            String text = call.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            if (text == null || text.isBlank()) {
-                throw new ModelGaveUp("empty_answer");
-            }
-            return text.strip();
+            return call.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             call.cancel(true);
             throw new ModelGaveUp("timeout", e);
@@ -120,6 +126,16 @@ public class ModelAnswerer {
             }
             throw new ModelGaveUp("model_unavailable", cause);
         }
+    }
+
+    private static TokenUsage usage(ChatResponse response) {
+        Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
+        if (usage == null) {
+            return TokenUsage.ZERO;
+        }
+        Integer prompt = usage.getPromptTokens();
+        Integer completion = usage.getCompletionTokens();
+        return new TokenUsage(prompt == null ? 0 : prompt, completion == null ? 0 : completion);
     }
 
     private String system(Map<String, String> slots) {

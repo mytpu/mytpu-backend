@@ -158,6 +158,15 @@ class ModelPathEndToEndTest {
         assertEquals(List.of("meta", "status", "card", "sources", "delta", "done"), names);
     }
 
+    @Test
+    @DisplayName("trace: токены usage суммируются по шагам «вызов инструмента → ответ»")
+    void traceSumsTokenUsage() {
+        ChatService.AnswerTrace trace = chat.trace(new ChatRequest("Как получить справку об обучении?"));
+
+        assertEquals(2, trace.usage().promptTokens());
+        assertEquals(2, trace.usage().completionTokens());
+    }
+
     private String ask(String question) {
         return chat.chat(new ChatRequest(question), () -> { }).message();
     }

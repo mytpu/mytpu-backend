@@ -1,0 +1,11 @@
+# Профиль замера качества: без веб-сервера, после отчёта процесс завершается.
+spring:
+  main:
+    web-application-type: none
+
+mytpu:
+  assistant:
+    eval:
+      # Цена за 1 млн токенов в валюте тарифа провайдера; 0 — стоимость не считается.
+      prompt-price-per-million: ${ASSISTANT_EVAL_PROMPT_PRICE:0}
+      completion-price-per-million: ${ASSISTANT_EVAL_COMPLETION_PRICE:0}
