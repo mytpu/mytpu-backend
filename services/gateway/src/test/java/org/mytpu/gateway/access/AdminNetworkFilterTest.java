@@ -105,6 +105,16 @@ class AdminNetworkFilterTest {
         assertThat(result.response().getHeader("Cache-Control")).isEqualTo("no-store");
     }
 
+    // Адрес соединения может прийти не литералом (хост, мусор, адрес со scope): это отказ в доступе, а не 500
+    @ParameterizedTest
+    @ValueSource(strings = {"", "not-an-address", "10.20.0.256", "fe80::1%eth0", "10.20.0.5, 203.0.113.7"})
+    void unparsableRemoteAddressGets404(String remote) throws Exception {
+        Result result = console("GET", "/admin/api/me", remote);
+
+        assertThat(result.response().getStatus()).isEqualTo(404);
+        assertThat(result.passed()).isFalse();
+    }
+
     // «/admin» и «/internal» без хвоста — источник — текущее поведение: обработчиков на этих путях нет
     @ParameterizedTest
     @ValueSource(strings = {"/mcp", "/admin/apix", "/admin", "/internal", "/actuator/health", "/chat/tools/x"})

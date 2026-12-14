@@ -1,6 +1,7 @@
 package org.mytpu.identity;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -23,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 @org.springframework.context.annotation.Profile("!mock")
 class TpuOAuthProvider implements OAuthProvider {
     private static final URI TPU = URI.create("https://oauth.tpu.ru");
+    private static final int MAX_RESPONSE = 64 * 1024;
 
     private final Semaphore providerCalls = new Semaphore(8);
     private final HttpClient http = HttpClient.newBuilder()
@@ -109,14 +111,21 @@ class TpuOAuthProvider implements OAuthProvider {
             throw new Failure(false);
         }
         try {
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400 && response.statusCode() < 500) {
-                throw new Failure(response.statusCode() == 400 || response.statusCode() == 401);
+            HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            // Профиль и токены — единицы килобайт: ответ читаем с пределом, а не целиком в память
+            try (InputStream body = response.body()) {
+                if (response.statusCode() >= 400 && response.statusCode() < 500) {
+                    throw new Failure(response.statusCode() == 400 || response.statusCode() == 401);
+                }
+                if (response.statusCode() != 200) {
+                    throw new Failure(false);
+                }
+                byte[] bytes = body.readNBytes(MAX_RESPONSE + 1);
+                if (bytes.length > MAX_RESPONSE) {
+                    throw new Failure(false);
+                }
+                return json.readTree(bytes);
             }
-            if (response.statusCode() != 200) {
-                throw new Failure(false);
-            }
-            return json.readTree(response.body());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new Failure(false);
