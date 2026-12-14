@@ -107,7 +107,8 @@ class AcademicMockControllerTest {
         when(addresses.of(org.mockito.ArgumentMatchers.any())).thenReturn(java.net.InetAddress.getLoopbackAddress());
         var filter = new McpKeyFilter(keyStore, mock(AuthFailureLimiter.class), addresses, mock(KeyEvents.class),
                 mock(KeyNetworkWatch.class), mock(GeoPolicy.class), messages, json, mock(DecoyGroups.class), "");
-        var resolver = new ApiKeyCallerResolver(new DevCallerResolver(false));
+        var resolver = new ApiKeyCallerResolver(new DevCallerResolver(false),
+                new org.mytpu.gateway.access.UserSession("", json));
         mcp = MockMvcBuilders.standaloneSetup(new McpEndpoint(protocol, resolver, json, messages, List.of(), 65536), controller)
                 .addFilters(new AcademicTlsFilter(true, "none", new MockEnvironment()), filter).build();
     }
