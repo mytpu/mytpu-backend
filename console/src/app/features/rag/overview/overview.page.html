@@ -145,7 +145,7 @@
           @for (m of misses(); track m.query) {
             <div class="miss-item">
               <span class="miss-query">{{ m.query }}</span>
-              <app-badge [kind]="m.count > 10 ? 'warn' : 'neutral'">
+            <app-badge [kind]="m.count > 10 ? 'warn' : 'neutral'" [bordered]="false">
                 {{ 'rag.overview.times' | t: { count: m.count } }}
               </app-badge>
             </div>

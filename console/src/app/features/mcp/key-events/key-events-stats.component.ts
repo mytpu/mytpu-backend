@@ -89,9 +89,9 @@ import { IconComponent } from '../../../ui/icon/icon.component';
       text-overflow: ellipsis;
     }
     .stat-card.danger {
-      /* Как плашка «Сработала ловушка»: без заливки, яркая рамка 2 px */
-      border: 2px solid #E11D2E;
-      background: transparent;
+      /* Обычная карточка, но текст и число — красные */
+      border: 1px solid var(--border-tile);
+      background: var(--bg-tile);
     }
     .stat-card.danger .stat-value,
     .stat-card.danger .stat-icon {
