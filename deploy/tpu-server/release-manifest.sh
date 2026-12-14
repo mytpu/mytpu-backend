@@ -65,6 +65,8 @@ manifest = {
         "01-databases.sh": sha256("01-databases.sh"),
     },
 }
+if os.path.isfile(os.path.join(out, "web.tar.gz")):
+    manifest["web"] = {"file": "web.tar.gz", "sha256": sha256("web.tar.gz")}
 if identity:
     manifest["images"]["identity"] = identity
 with open(os.path.join(out, "release.json"), "w", encoding="utf-8") as handle:
@@ -74,5 +76,9 @@ print("release.json: %s (%s)" % (version, source_sha[:12]))
 PY
 
 # SHA256SUMS — то, что сервер проверяет до распаковки и переключения
-( cd "$OUT" && sha256sum compose.yml Caddyfile console.tar.gz 01-databases.sh release.json > SHA256SUMS )
+sum_files=(compose.yml Caddyfile console.tar.gz 01-databases.sh release.json)
+if [ -s "$OUT/web.tar.gz" ]; then
+    sum_files+=(web.tar.gz)
+fi
+( cd "$OUT" && sha256sum "${sum_files[@]}" > SHA256SUMS )
 echo "SHA256SUMS: $(wc -l < "$OUT/SHA256SUMS") файлов"

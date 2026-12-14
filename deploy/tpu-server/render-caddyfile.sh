@@ -98,7 +98,7 @@ if [ "$identity_enabled" = true ]; then
         }
     }
 
-    @web_pages path / /assistant /schedule /services /profile /auth/return
+    @web_pages path / /assistant /schedule /map /services /profile /auth/return
     handle @web_pages {
         root * "$web_root"
         rewrite * /index.html
@@ -106,7 +106,7 @@ if [ "$identity_enabled" = true ]; then
         file_server
     }
 
-    @web_files path /assets/* /favicon.svg /.well-known/assetlinks.json
+    @web_files path /assets/* /models/* /draco/* /favicon.svg /.well-known/assetlinks.json
     handle @web_files {
         root * "$web_root"
         file_server

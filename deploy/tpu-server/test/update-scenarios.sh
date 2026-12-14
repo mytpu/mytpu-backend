@@ -197,7 +197,7 @@ case "$url" in
         else
             code=404; body="not found"
         fi ;;
-    *":8443/"|*"/schedule")
+    *":8443/"|*"/schedule"|*"/map")
         if grep -q '^DEPLOY_IDENTITY=true$' "$STUB_DIR/../.http-compose.env" 2>/dev/null; then
             code=200; body="<html>fixture</html>"
         else

@@ -109,11 +109,18 @@ verify_release_manifest() { # verify_release_manifest <тег> <каталог> 
 
     console_sum="$(json_field "$dir/release.json" console.sha256)"
     # Формат SHA256SUMS: «хеш  файл» в Linux и «хеш *файл» в Git Bash — принимаем оба
-    local sums_console
+    local sums_console web_sum sums_web
     sums_console="$(awk '$2 ~ /console\.tar\.gz$/ { print $1 }' "$dir/SHA256SUMS")"
     [ -n "$sums_console" ] || { echo "release: в SHA256SUMS нет console.tar.gz" >&2; return 1; }
     [ "$sums_console" = "$console_sum" ] \
         || { echo "release: хеш статики в манифесте не совпадает с SHA256SUMS" >&2; return 1; }
+    web_sum="$(json_field "$dir/release.json" web.sha256 2>/dev/null || true)"
+    if [ -n "$web_sum" ]; then
+        [ -s "$dir/web.tar.gz" ] || { echo "release: в релизе нет файла web.tar.gz" >&2; return 1; }
+        sums_web="$(awk '$2 ~ /web\.tar\.gz$/ { print $1 }' "$dir/SHA256SUMS")"
+        [ "$sums_web" = "$web_sum" ] \
+            || { echo "release: хеш веба в манифесте не совпадает с SHA256SUMS" >&2; return 1; }
+    fi
     export IMG_GATEWAY IMG_RAG IMG_ASSISTANT IMG_IDENTITY
 }
 
@@ -135,6 +142,11 @@ stage_release() ( # stage_release <тег> <каталог загрузки> →
     [ -s "$staged/console/index.html" ] || { echo "release: в архиве статики нет index.html" >&2; return 1; }
     grep -q 'base href="/console/"' "$staged/console/index.html" \
         || { echo "release: сборка консоли без baseHref /console/ — проверьте angular.json и CI" >&2; return 1; }
+    if [ -s "$src/web.tar.gz" ]; then
+        mkdir -p "$staged/web" || return 1
+        tar -xzf "$src/web.tar.gz" -C "$staged/web" || { echo "release: не распаковалась статика веба" >&2; return 1; }
+        [ -s "$staged/web/index.html" ] || { echo "release: в архиве веба нет index.html" >&2; return 1; }
+    fi
     # Статику читает пользователь caddy (не root)
     chmod -R a+rX "$staged" || return 1
     mv "$staged" "$dst" || return 1

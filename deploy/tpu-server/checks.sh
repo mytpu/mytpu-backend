@@ -130,6 +130,7 @@ check_routes() {
         expect_code "начало входа ТПУ" 303 "$base/api/auth/start"
         expect_code "веб-клиент после возврата" 200 "$base/"
         expect_code "прямой переход на экран расписания" 200 "$base/schedule"
+        expect_code "прямой переход на 3D-карту" 200 "$base/map"
     else
         expect_code "корень сайта закрыт" 404 "$base/"
         expect_code "вход выключен" 404 "$base/api/auth/start"
