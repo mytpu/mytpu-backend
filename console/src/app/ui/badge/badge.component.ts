@@ -55,10 +55,10 @@ export type BadgeKind = 'ok' | 'info' | 'warn' | 'danger' | 'neutral' | 'graphit
     }
     .badge.warn {
       background: transparent;
-      /* Ярче и оранжевее, чем токен: капсулы должны читаться как предупреждение */
-      color: #EA580C;
+      /* Янтарно-оранжевый: заметно отличается от красного */
+      color: #D97706;
     }
-    :host-context(:root[data-theme='dark']) .badge.warn { color: #FB923C; }
+    :host-context(:root[data-theme='dark']) .badge.warn { color: #FBBF24; }
     .badge.danger {
       background: transparent;
       color: var(--danger-text);
