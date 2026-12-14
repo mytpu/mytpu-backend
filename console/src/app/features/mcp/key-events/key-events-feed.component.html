@@ -56,14 +56,15 @@
               <span class="key-owner">{{ e.owner || e.clientId }}</span>
               @if (e.event === 'key.suspended' || e.event === 'key.group_suspended' || e.event === 'key.inactive_suspended') {
                 <app-button
-                  kind="outline"
+                  kind="ghost"
                   size="sm"
+                  icon="refresh"
+                  [attr.title]="'mcp.events.actionResume' | t"
+                  [attr.aria-label]="'mcp.events.actionResume' | t"
                   [disabled]="!canChange()"
                   [disabledTitle]="'actions.readonly' | t"
                   (btnClick)="resume.emit(e)"
-                >
-                  {{ 'mcp.events.actionResume' | t }}
-                </app-button>
+                />
               }
             </div>
           </td>

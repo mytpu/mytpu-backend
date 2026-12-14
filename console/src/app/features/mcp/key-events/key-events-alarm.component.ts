@@ -18,44 +18,54 @@ export interface SuspendedKeyInfo {
   template: `
     <div class="alarm-box">
       <div class="alarm-head">
-        <app-icon name="alert" [size]="20" class="alarm-icon" />
-        <span class="alarm-title">
-          {{ 'mcp.events.alarmTitle' | t: {
-            owner: decoyEvent().owner || decoyEvent().clientId,
-            time: formatTime(decoyEvent().at),
-            network: decoyEvent().network || '—'
-          } }}
-        </span>
-        <app-button
-          kind="quiet"
-          size="sm"
-          icon="target"
-          (btnClick)="selectGroup.emit(decoyEvent().clientId)"
-        >
+        <app-icon name="alert" [size]="18" class="alarm-icon" />
+        <span class="alarm-title">{{ 'mcp.events.alarmHead' | t }}</span>
+        <app-button kind="ghost" size="sm" icon="target" (btnClick)="selectGroup.emit(decoyEvent().clientId)">
           {{ 'mcp.events.alarmBtnGroup' | t }}
+        </app-button>
+        <app-button
+          kind="outline"
+          size="sm"
+          [icon]="actionsOpen() ? 'chevDown' : 'chevRight'"
+          (btnClick)="toggleActions()"
+        >
+          {{ 'mcp.events.alarmActions' | t }}
         </app-button>
       </div>
 
-      <div class="alarm-body">
-        <div class="alarm-group">
-          <div class="group-title">{{ 'mcp.events.alarmSuspendedTitle' | t }}</div>
-          @if (suspendedKeys().length > 0) {
-            <div class="members-list">
-              @for (k of suspendedKeys(); track k.id) {
-                <div class="member-row">
-                  <app-badge kind="danger">{{ 'mcp.events.alarmSuspendedBadge' | t }}</app-badge>
-                  <span class="member-owner">{{ k.owner }}</span>
-                  <code class="member-pref">{{ k.prefix }}</code>
-                </div>
-              }
-            </div>
-          } @else {
-            <span class="no-keys-text">—</span>
+      <dl class="alarm-facts">
+        <div class="fact">
+          <dt>{{ 'mcp.events.alarmFieldTrap' | t }}</dt>
+          <dd>{{ decoyEvent().owner || decoyEvent().clientId }}</dd>
+        </div>
+        <div class="fact">
+          <dt>{{ 'mcp.events.alarmFieldWhere' | t }}</dt>
+          <dd><code>{{ decoyEvent().network || '—' }}</code></dd>
+        </div>
+        <div class="fact">
+          <dt>{{ 'mcp.events.alarmFieldWhen' | t }}</dt>
+          <dd>{{ formatTime(decoyEvent().at) }}</dd>
+        </div>
+      </dl>
+
+      <p class="alarm-desc">{{ 'mcp.events.alarmDesc' | t }}</p>
+
+      @if (suspendedKeys().length > 0) {
+        <div class="alarm-keys">
+          <span class="keys-title">{{ 'mcp.events.alarmSuspendedTitle' | t }}</span>
+          @for (k of suspendedKeys(); track k.id) {
+            <span class="key-chip">
+              <app-badge kind="danger">{{ 'mcp.events.alarmSuspendedBadge' | t }}</app-badge>
+              <span class="key-owner">{{ k.owner }}</span>
+              <code class="key-pref">{{ k.prefix }}</code>
+            </span>
           }
         </div>
+      }
 
-        <div class="alarm-todo">
-          <div class="todo-title">{{ 'mcp.events.alarmTodoTitle' | t }}</div>
+      @if (actionsOpen()) {
+        <div class="alarm-actions">
+          <div class="actions-title">{{ 'mcp.events.alarmTodoTitle' | t }}</div>
           <div class="todo-list">
             @for (todo of todos; track todo.idx) {
               <label class="todo-item">
@@ -72,7 +82,7 @@ export interface SuspendedKeyInfo {
             }
           </div>
         </div>
-      </div>
+      }
     </div>
   `,
   styles: `
@@ -84,37 +94,45 @@ export interface SuspendedKeyInfo {
       background: var(--danger-soft);
       border: 1px solid var(--danger-text);
       border-radius: var(--radius-card);
-      padding: var(--space-4) var(--space-5);
+      padding: var(--space-3) var(--space-4);
       display: flex;
       flex-direction: column;
-      gap: var(--space-3);
+      gap: var(--space-2);
       box-sizing: border-box;
     }
     .alarm-head {
       display: flex;
       align-items: center;
-      gap: var(--space-3);
+      gap: var(--space-2);
     }
     .alarm-icon { color: var(--danger-text); flex-shrink: 0; }
-    .alarm-title { font-size: 15px; font-weight: 700; color: var(--danger-text); flex: 1; }
-    .alarm-body { display: flex; gap: var(--space-5); align-items: flex-start; }
-    .alarm-group { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); }
-    .group-title, .todo-title { font-size: 13px; font-weight: 700; color: var(--text-primary); }
-    .members-list { display: flex; flex-direction: column; gap: 6px; }
-    .member-row { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; }
-    .member-owner { font-weight: 600; color: var(--text-primary); }
-    .member-pref { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
-    .no-keys-text { font-size: 13px; color: var(--text-muted); }
-    .alarm-todo { width: 500px; flex-shrink: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+    .alarm-title { font-size: 14px; font-weight: 700; color: var(--danger-text); flex: 1; }
+    .alarm-facts { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0; padding-left: 26px; }
+    .fact { display: flex; align-items: baseline; gap: 6px; }
+    .fact dt { font-size: 12px; color: var(--text-secondary); }
+    .fact dd { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .fact code { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
+    .alarm-desc { margin: 0; padding-left: 26px; font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
+    .alarm-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 26px; }
+    .keys-title { font-size: 12px; color: var(--text-secondary); }
+    .key-chip { display: inline-flex; align-items: center; gap: 6px; }
+    .key-owner { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .key-pref { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+    .alarm-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 2px;
+      padding: 10px 12px;
+      background: var(--bg-tile);
+      border-radius: var(--radius-tile);
+    }
+    .actions-title { font-size: 12px; font-weight: 700; color: var(--text-primary); }
     .todo-list { display: flex; flex-direction: column; gap: 6px; }
     .todo-item { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; user-select: none; }
     .todo-check { accent-color: var(--green-action); width: 16px; height: 16px; cursor: pointer; }
     .todo-label { font-size: 13px; font-weight: 500; color: var(--text-primary); line-height: 1.3; }
     .todo-label.checked { text-decoration: line-through; color: var(--text-muted); }
-    @media (max-width: 1200px) {
-      .alarm-body { flex-direction: column; }
-      .alarm-todo { width: 100%; }
-    }
   `,
 })
 export class KeyEventsAlarmComponent {
@@ -124,6 +142,11 @@ export class KeyEventsAlarmComponent {
   readonly selectGroup = output<string>();
 
   readonly checkedItems = signal<Set<number>>(new Set([1]));
+  readonly actionsOpen = signal(false);
+
+  toggleActions(): void {
+    this.actionsOpen.update((v) => !v);
+  }
 
   readonly todos = [
     { idx: 1, key: 'mcp.events.alarmTodo1' },
