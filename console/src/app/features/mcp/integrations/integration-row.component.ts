@@ -3,6 +3,7 @@ import { I18n } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t.pipe';
 import { BadgeComponent } from '../../../ui/badge/badge.component';
 import { IconComponent, IconName } from '../../../ui/icon/icon.component';
+import { serviceAppearance, serviceToneClass } from '../../../ui/service-appearance';
 import { ToggleComponent } from '../../../ui/toggle/toggle.component';
 import { IntegrationStatus } from './integrations.model';
 
@@ -73,13 +74,11 @@ import { IntegrationStatus } from './integrations.model';
       justify-content: center;
       flex-shrink: 0;
     }
-    .source-sq.src-lk { background: var(--source-blue-soft); color: var(--source-blue); }
-    .source-sq.src-rasp { background: var(--source-green-soft); color: var(--source-green); }
-    .source-sq.src-lms { background: var(--source-orange-soft); color: var(--source-orange); }
-    .source-sq.src-help { background: var(--source-violet-soft); color: var(--source-violet); }
-    .source-sq.src-devdocs { background: var(--source-grey-soft); color: var(--source-grey); }
-    .source-sq.src-site { background: var(--source-green-soft); color: var(--source-green); }
-    .source-sq.src-mail { background: var(--source-blue-soft); color: var(--source-blue); }
+    .source-sq.tone-blue { background: var(--source-blue-soft); color: var(--source-blue); }
+    .source-sq.tone-green { background: var(--source-green-soft); color: var(--source-green); }
+    .source-sq.tone-orange { background: var(--source-orange-soft); color: var(--source-orange); }
+    .source-sq.tone-violet { background: var(--source-violet-soft); color: var(--source-violet); }
+    .source-sq.tone-grey { background: var(--source-grey-soft); color: var(--source-grey); }
     .title-col {
       display: flex;
       flex-direction: column;
@@ -112,20 +111,11 @@ export class IntegrationRowComponent {
   readonly toggle = output<boolean>();
 
   getSourceIcon(id: string): IconName {
-    switch (id) {
-      case 'lk': return 'user';
-      case 'rasp': return 'calendar';
-      case 'lms': return 'cap';
-      case 'help': return 'wrench';
-      case 'devdocs': return 'book';
-      case 'site': return 'search';
-      case 'mail': return 'mail';
-      default: return 'plug';
-    }
+    return serviceAppearance(id).icon;
   }
 
   getSourceClass(id: string): string {
-    return `src-${id}`;
+    return serviceToneClass(id);
   }
 
   getDomain(id: string): string {
@@ -137,6 +127,9 @@ export class IntegrationRowComponent {
       case 'devdocs': return this.i18n.t('mcp.integrations.hostDevdocs');
       case 'site': return this.i18n.t('mcp.integrations.hostSite');
       case 'mail': return 'mail.tpu.ru';
+      case 'auth': return 'api.tpu.ru';
+      case 'docs': return 'devdocs.tpu.ru';
+      case 'academic': return 'api.tpu.ru';
       default: return '';
     }
   }

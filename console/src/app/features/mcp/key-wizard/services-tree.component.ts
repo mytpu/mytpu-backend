@@ -9,6 +9,7 @@ import { FormsModule } from '@angular/forms';
 import { TPipe } from '../../../core/i18n/t.pipe';
 import { BadgeComponent } from '../../../ui/badge/badge.component';
 import { IconComponent } from '../../../ui/icon/icon.component';
+import { serviceAppearance, serviceToneClass } from '../../../ui/service-appearance';
 import { IntegrationCatalogView, ToolCatalogView } from './key-wizard.model';
 
 @Component({
@@ -22,6 +23,8 @@ export class ServicesTreeComponent {
   readonly catalog = input.required<IntegrationCatalogView[]>();
   readonly selectedScopes = model<string[]>([]);
   readonly deniedTools = model<string[]>([]);
+  /** Выключенные поля ответа: инструмент → имена полей (тот же формат, что в ключе шлюза). */
+  readonly deniedFields = model<Record<string, string[]>>({});
 
   readonly filterMode = signal<'all' | 'selected'>('all');
   readonly searchTool = signal<string>('');
@@ -76,6 +79,28 @@ export class ServicesTreeComponent {
     const scopeSelected = this.selectedScopes().includes(tool.scope);
     const denied = this.deniedTools().includes(tool.name);
     return scopeSelected && !denied;
+  }
+
+  serviceIcon(id: string) {
+    return serviceAppearance(id).icon;
+  }
+
+  serviceTone(id: string): string {
+    return `service-icon ${serviceToneClass(id)}`;
+  }
+
+  isFieldDenied(tool: ToolCatalogView, field: string): boolean {
+    return (this.deniedFields()[tool.name] ?? []).includes(field);
+  }
+
+  toggleField(tool: ToolCatalogView, field: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    const current = this.deniedFields()[tool.name] ?? [];
+    const next = checked ? current.filter((f) => f !== field) : [...current, field];
+    const all = { ...this.deniedFields() };
+    if (next.length > 0) all[tool.name] = next;
+    else delete all[tool.name];
+    this.deniedFields.set(all);
   }
 
   toggleService(item: IntegrationCatalogView, event: Event): void {
