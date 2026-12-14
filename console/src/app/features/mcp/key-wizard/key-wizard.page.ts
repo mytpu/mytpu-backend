@@ -43,6 +43,7 @@ export class KeyWizardPage implements OnInit {
 
   readonly selectedScopes = signal<string[]>([]);
   readonly deniedTools = signal<string[]>([]);
+  readonly deniedFields = signal<Record<string, string[]>>({});
   readonly fieldErrors = signal<Record<string, string>>({});
 
   readonly form = new FormGroup({
@@ -120,6 +121,7 @@ export class KeyWizardPage implements OnInit {
       });
       this.selectedScopes.set([...k.scopes]);
       this.deniedTools.set([...k.deniedTools]);
+      this.deniedFields.set({ ...(k.deniedFields ?? {}) });
     });
   }
 
@@ -165,6 +167,7 @@ export class KeyWizardPage implements OnInit {
     if (editId) {
       this.api.updatePermissions(editId, {
         scopes: this.selectedScopes(), deniedTools: this.deniedTools(),
+        deniedFields: this.deniedFields(),
         readOnly: v.readOnly, networks: nets, geo, geoReason,
       }).subscribe({
         next: () => { this.submitting.set(false); this.router.navigate(['/mcp/keys']); },
@@ -177,6 +180,7 @@ export class KeyWizardPage implements OnInit {
       const body: NewKeyBody = {
         owner: v.owner.trim(), kind: v.kind, days: v.days, networks: nets,
         scopes: this.selectedScopes(), deniedTools: this.deniedTools(),
+        deniedFields: this.deniedFields(),
         write: !v.readOnly, geo, geoReason,
       };
       this.api.create(body).subscribe({

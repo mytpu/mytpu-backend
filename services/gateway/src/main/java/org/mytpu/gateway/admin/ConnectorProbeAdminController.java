@@ -75,7 +75,8 @@ public class ConnectorProbeAdminController {
             throw new AdminException(HttpStatus.CONFLICT, "connector_vault_missing");
         }
         tx.executeWithoutResult(status -> {
-            boolean existed = secrets.exists(id, name);
+            // «Был задан» — для того же origin, для которого сохраняем: иначе перезапись чужого адреса выглядит как создание
+            boolean existed = secrets.exists(id, name, spec.secretOrigin());
             secrets.put(id, name, spec.secretOrigin(), body.value());
             audit.record(actor, "connector.secret.set", "connector", id, Map.of("secret", name, "set", existed), Map.of("secret", name, "set", true));
         });

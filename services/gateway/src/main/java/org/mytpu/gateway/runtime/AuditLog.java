@@ -1,6 +1,7 @@
 package org.mytpu.gateway.runtime;
 
 import org.mytpu.tool.api.CallContext;
+import org.mytpu.tool.api.Channel;
 import org.mytpu.tool.api.ToolResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,19 @@ public class AuditLog {
     }
 
     public void record(CallContext context, String tool, String argsHash, ToolResult<?> result, boolean cacheHit, long millis) {
+        record(context, tool, argsHash, outcome(result), code(result), cacheHit, millis);
+    }
+
+    public void recordWithoutUser(String requestId, String clientId, Channel channel,
+                                  String tool, Outcome outcome, String code, long millis) {
+        CallContext context = new CallContext(null, null, clientId, channel, null, requestId);
+        record(context, tool, "", outcome.name().toLowerCase(java.util.Locale.ROOT), code, false, millis);
+    }
+
+    public enum Outcome { OK, DENIED, FAILED }
+
+    private void record(CallContext context, String tool, String argsHash, String outcome, String code,
+                        boolean cacheHit, long millis) {
         try {
             // Строка журнала и её вклад в поминутный агрегат (обзор консоли) — одним запросом
             jdbc.sql("""
@@ -52,8 +66,8 @@ public class AuditLog {
                     // Имя приходит от клиента: в журнал — не длиннее 64 символов
                     .param("tool", tool == null ? "" : tool.substring(0, Math.min(tool.length(), MAX_TOOL_NAME)))
                     .param("hash", argsHash)
-                    .param("outcome", outcome(result))
-                    .param("code", code(result))
+                    .param("outcome", outcome)
+                    .param("code", code)
                     .param("cacheHit", cacheHit)
                     .param("ms", (int) Math.min(millis, Integer.MAX_VALUE))
                     .param("buckets", LATENCY_BUCKETS_MS.length + 1)

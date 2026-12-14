@@ -96,7 +96,7 @@ export class AddDecoyMemberDialogComponent {
 
   readonly selectedKeyId = signal<string>('');
   readonly keyOptions = computed<SelectOption[]>(() =>
-    this.availableKeys().map((k) => ({ value: k.id, label: k.owner, hint: `${k.keyPrefix} · ${k.kind}` })),
+    this.availableKeys().map((k) => ({ value: k.id, label: k.owner, hint: `${k.keyPrefix} — ${k.kind}` })),
   );
 
   readonly addMember = output<string>();

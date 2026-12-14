@@ -18,7 +18,7 @@ import { DocumentRow } from './documents.model';
           <div class="doc-card">
             <span class="doc-title">{{ doc().title }}</span>
             <span class="doc-meta">
-              {{ doc().url }} · {{ doc().sections }} {{ 'rag.common.sections' | t }} · {{ doc().chunks }} {{ 'rag.common.chunks' | t }}
+              {{ doc().url }} — {{ doc().sections }} {{ 'rag.common.sections' | t }} — {{ doc().chunks }} {{ 'rag.common.chunks' | t }}
             </span>
           </div>
           <p class="dialog-desc">{{ 'rag.documents.deleteDialogDesc' | t }}</p>

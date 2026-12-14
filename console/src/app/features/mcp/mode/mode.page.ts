@@ -109,6 +109,19 @@ export class ModePage implements OnInit {
     this.showConfirmDialog.set(true);
   }
 
+  /** Отмена выбора: возвращаем текущий режим и чистим причину. */
+  cancelChange(): void {
+    this.draftReason.set('');
+    this.selectedTargetMode.set(this.modeData()?.mode ?? 'normal');
+  }
+
+  /** Человеческое название режима вместо кода из API. */
+  modeTitle(mode: string): string {
+    const key =
+      mode === 'normal' ? 'normalTitle' : mode === 'read_only' ? 'readOnlyTitle' : mode === 'internal_only' ? 'internalOnlyTitle' : '';
+    return key ? this.i18n.t(`mcp.mode.${key}`) : mode;
+  }
+
   confirmModeChange(reason: string): void {
     this.submitting.set(true);
     this.api.changeMode({ mode: this.selectedTargetMode(), reason }).subscribe({

@@ -15,10 +15,14 @@ import org.springframework.context.annotation.Configuration;
 public class ConsolePortConfig {
 
     @Bean
-    WebServerFactoryCustomizer<TomcatServletWebServerFactory> consoleConnector(@Value("${mytpu.admin.port:8090}") int port) {
+    WebServerFactoryCustomizer<TomcatServletWebServerFactory> consoleConnector(
+            @Value("${mytpu.admin.port:8090}") int port, @Value("${mytpu.admin.bind-address:}") String bindAddress) {
         return factory -> {
             Connector connector = new Connector(TomcatServletWebServerFactory.DEFAULT_PROTOCOL);
             connector.setPort(port);
+            if (!bindAddress.isBlank() && !connector.setProperty("address", bindAddress)) {
+                throw new IllegalStateException("Не удалось задать адрес порта консоли");
+            }
             // server.tomcat.* действует только на основной порт: ограничения соединений — свои, консоли хватает немногих
             connector.setProperty("connectionTimeout", "5000");
             connector.setProperty("maxConnections", "20");

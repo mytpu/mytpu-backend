@@ -33,7 +33,6 @@ export interface ModeCardConfig {
           </div>
           <h3 class="mode-title">{{ m.titleKey | t }}</h3>
           <p class="mode-desc">{{ m.descKey | t }}</p>
-          <span class="mode-tag">{{ m.id }}</span>
         </div>
       }
     </div>

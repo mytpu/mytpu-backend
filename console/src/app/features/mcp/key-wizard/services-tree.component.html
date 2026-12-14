@@ -55,8 +55,8 @@
               [size]="16"
             />
           </button>
-          <div class="service-icon">
-            <app-icon name="plug" [size]="18" />
+          <div [class]="serviceTone(item.integration.id)">
+            <app-icon [name]="serviceIcon(item.integration.id)" [size]="18" />
           </div>
           <div class="service-titles">
             <span class="service-title">{{ item.integration.title }}</span>
@@ -92,6 +92,26 @@
                   <span class="tool-name">{{ tool.name }}</span>
                   <span class="tool-desc">{{ tool.description }}</span>
                 </div>
+                @if (tool.fields?.length && isToolSelected(tool)) {
+                  <div class="fields-row">
+                    <span class="fields-label">{{ 'mcp.wizard.fieldsLabel' | t }}</span>
+                    @for (field of tool.fields; track field.name) {
+                      <label class="field-chip" [class.field-off]="isFieldDenied(tool, field.name)">
+                        <input
+                          type="checkbox"
+                          class="field-check"
+                          [checked]="!isFieldDenied(tool, field.name)"
+                          (change)="toggleField(tool, field.name, $event)"
+                        />
+                        <app-icon
+                          [name]="isFieldDenied(tool, field.name) ? 'plus' : 'check'"
+                          [size]="12"
+                        />
+                        <span class="field-name">{{ field.name }}</span>
+                      </label>
+                    }
+                  </div>
+                }
               </div>
             }
           </div>

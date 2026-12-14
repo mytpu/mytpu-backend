@@ -1,9 +1,7 @@
 <div class="sidebar-cards">
-  <app-card [label]="'mcp.events.expiringCardTitle' | t" icon="clock">
-    <div class="expiring-list">
-      @if (expiringKeys().length === 0) {
-        <div class="exp-empty">{{ 'empty.desc' | t }}</div>
-      } @else {
+  @if (expiringKeys().length > 0) {
+    <app-card [label]="'mcp.events.expiringCardTitle' | t" icon="clock">
+      <div class="expiring-list">
         @for (k of expiringKeys(); track k.id) {
           <div class="expiring-row">
             <div class="exp-info">
@@ -13,14 +11,15 @@
             <div class="exp-actions">
               @if (k.suspended) {
                 <app-button
-                  kind="outline"
+                  kind="ghost"
                   size="sm"
+                  icon="refresh"
+                  [attr.title]="'mcp.events.actionResume' | t"
+                  [attr.aria-label]="'mcp.events.actionResume' | t"
                   [disabled]="!canChange()"
                   [disabledTitle]="'actions.readonly' | t"
                   (btnClick)="resumeKey.emit(k)"
-                >
-                  {{ 'mcp.events.actionResume' | t }}
-                </app-button>
+                />
               } @else {
                 <app-badge [kind]="daysUntil(k.expiresAt) <= 3 ? 'warn' : 'neutral'">
                   {{ 'mcp.events.expiringDaysLeft' | t: { days: daysUntil(k.expiresAt) } }}
@@ -29,13 +28,9 @@
             </div>
           </div>
         }
-      }
-    </div>
-    <div class="exp-note">
-      <app-icon name="refresh" [size]="14" class="note-icon" />
-      <span class="note-text">{{ 'mcp.events.expiringNote' | t }}</span>
-    </div>
-  </app-card>
+      </div>
+    </app-card>
+  }
 
   <div id="decoy-group-card" class="decoy-card-wrapper" [class.is-highlighted]="highlightDecoyGroup()">
     <app-card

@@ -71,7 +71,13 @@ public class AdminNetworkFilter extends OncePerRequestFilter {
     }
 
     private boolean allowed(String remote) {
-        InetAddress address = InetAddress.ofLiteral(remote);
+        InetAddress address;
+        try {
+            address = InetAddress.ofLiteral(remote);
+        } catch (IllegalArgumentException e) {
+            // Адрес соединения не литерал (хост, мусор, адрес со scope) — как и чужой адрес, доступа нет
+            return false;
+        }
         return allowed.stream().anyMatch(cidr -> cidr.contains(address));
     }
 }

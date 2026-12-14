@@ -94,6 +94,20 @@ class McpKeyFilterTest {
         return execute(filter(""), "POST", "/mcp", key);
     }
 
+
+    @Test
+    void academicRouteRequiresServiceKey() throws Exception {
+        String regularKey = ApiKeys.generate();
+        register(regularKey, "cli_regular");
+        String chatKey = ApiKeys.generate();
+        when(register(chatKey, "cli_chat").hasChatServiceRole()).thenReturn(true);
+        var keyFilter = filter("");
+
+        assertThat(execute(keyFilter, "GET", "/chat/academic/grades", null).response().getStatus()).isEqualTo(401);
+        assertThat(execute(keyFilter, "GET", "/chat/academic/grades", regularKey).response().getStatus()).isEqualTo(403);
+        assertThat(execute(keyFilter, "GET", "/chat/academic/grades", chatKey).passed()).isTrue();
+    }
+
     @Test
     void decoyAnswersByteForByteAsInvalidKey() throws Exception {
         String decoyKey = ApiKeys.generate();

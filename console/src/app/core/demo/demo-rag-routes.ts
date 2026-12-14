@@ -77,7 +77,7 @@ export class DemoRagRoutes {
       status: 200,
       body: {
         sources: this.sources.length, documents: totalDocs, documentsOff: docsOff, chunks: totalChunks,
-        embeddings: totalChunks, lastIndexed: '2026-10-29T14:05:00Z', misses7d: 58, modelVersion: 'multilingual-e5-small · v2',
+        embeddings: totalChunks, lastIndexed: '2026-10-29T14:05:00Z', misses7d: 58, modelVersion: 'multilingual-e5-small — v2',
         index: { name: 'embeddings_hnsw_idx', bytes: 43008000 },
         lastEval: lastRun ? { at: lastRun.at, hit3: lastRun.hit3, hit5: lastRun.hit5, falseFound: lastRun.falseFound, questions: lastRun.questions } : null,
       },
@@ -91,7 +91,7 @@ export class DemoRagRoutes {
         const elapsed = (now - new Date(j.createdAt).getTime()) / 1000;
         if (elapsed > 4) {
           j.status = 'done'; j.finishedAt = new Date().toISOString(); j.chunks = 38;
-          j.log = j.log + '\nкуски · 38\nвекторы · 38 кусков готовы';
+          j.log = j.log + '\nкуски — 38\nвекторы — 38 кусков готовы';
         }
       }
     }
@@ -111,7 +111,7 @@ export class DemoRagRoutes {
     });
     this.jobs.unshift({
       id: jId, sourceId: id, kind: 'upload', status: 'running', title,
-      log: 'разбор файла · 18 стр.\nRedactor · 4 замены (ФИО 3, моб. 1)', redactions: { ФИО: 3, ТЕЛЕФОН: 1 },
+      log: 'разбор файла — 18 стр.\nRedactor — 4 замены (ФИО 3, моб. 1)', redactions: { ФИО: 3, ТЕЛЕФОН: 1 },
       chunks: null, createdBy: 'admin', createdAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: null,
     });
     return { status: 202, body: { sourceId: id, jobId: jId } };
@@ -129,7 +129,7 @@ export class DemoRagRoutes {
     });
     this.jobs.unshift({
       id: jId, sourceId: id, kind: 'site', status: 'running', title,
-      log: 'скачивание страницы шлюзом\nразбор HTML · Redactor', redactions: {}, chunks: null, createdBy: 'admin',
+      log: 'скачивание страницы шлюзом\nразбор HTML — Redactor', redactions: {}, chunks: null, createdBy: 'admin',
       createdAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: null,
     });
     return { status: 202, body: { sourceId: id, jobId: jId } };
@@ -211,34 +211,34 @@ export class DemoRagRoutes {
 
     if (!isExplicitFound) {
       let title = 'Единое окно поддержки и часто задаваемые вопросы';
-      let path = 'help.tpu.ru · Справка · #1';
+      let path = 'help.tpu.ru — Справка — #1';
       let sim = 0.25;
 
       if (q.includes('бюджет') || q.includes('платн')) {
         title = 'Порядок перехода с платного обучения на бесплатное';
-        path = 'tpu.ru · Учебный офис · #12';
+        path = 'tpu.ru — Учебный офис — #12';
         sim = 0.27;
       } else if (q.includes('научн') || q.includes('стать')) {
         title = 'Учёт публикаций и рейтинг научной активности';
-        path = 'devdocs.tpu.ru · Наука · #6';
+        path = 'devdocs.tpu.ru — Наука — #6';
         sim = 0.28;
       } else if (q.includes('военкомат') || q.includes('форм') || q.includes('справк')) {
         title = 'Воинский учёт и заказ справок для военного комиссариата';
-        path = 'lk.tpu.ru · Документы · #3';
+        path = 'lk.tpu.ru — Документы — #3';
         sim = 0.29;
       } else if (q.includes('расписан') || q.includes('пересдач')) {
         title = 'График ликвидации задолженностей и повторной аттестации';
-        path = 'rasp.tpu.ru · Расписание · #8';
+        path = 'rasp.tpu.ru — Расписание — #8';
         sim = 0.27;
       } else if (q.includes('парковк') || q.includes('машин') || q.includes('корпус')) {
         title = 'Порядок проезда и парковки на территории кампуса';
-        path = 'help.tpu.ru · Пропуска · #2';
+        path = 'help.tpu.ru — Пропуска — #2';
         sim = 0.26;
       }
 
       const candidates = [
         { place: 1, sectionId: 's-1', chunkId: 101, title, path, similarity: sim, inText: false, rrf: 0.018 },
-        { place: 2, sectionId: 's-2', chunkId: 102, title: 'Правила внутреннего распорядка обучающихся ТПУ', path: 'tpu.ru · Регламенты · #5', similarity: 0.21, inText: false, rrf: 0.012 },
+        { place: 2, sectionId: 's-2', chunkId: 102, title: 'Правила внутреннего распорядка обучающихся ТПУ', path: 'tpu.ru — Регламенты — #5', similarity: 0.21, inText: false, rrf: 0.012 },
       ];
 
       return {
@@ -255,11 +255,11 @@ export class DemoRagRoutes {
     }
 
     const candidates = [
-      { place: 1, sectionId: 's-3', chunkId: 16, title: 'При пересдаче экзамена стипендия не назначается…', path: 'tpu.ru · Положение о стипендиях · #16', similarity: 0.81, inText: true, rrf: 0.0328 },
-      { place: 2, sectionId: 's-2', chunkId: 3, title: 'Государственная академическая стипендия назначается…', path: 'lk.tpu.ru · Стипендии · #3', similarity: 0.74, inText: true, rrf: 0.0315 },
-      { place: 3, sectionId: 's-1', chunkId: 2, title: 'Ликвидация академической задолженности: сроки и порядок', path: 'rasp.tpu.ru · Пересдачи · #2', similarity: 0.61, inText: true, rrf: 0.031 },
-      { place: 4, sectionId: 's-4', chunkId: 4, title: 'Повышенная стипендия за научную деятельность: условия…', path: 'devdocs.tpu.ru · Исследования · #4', similarity: 0.58, inText: false, rrf: 0.029 },
-      { place: 5, sectionId: 's-5', chunkId: 7, title: 'Ниже порога · материальная помощь для студентов', path: 'help.tpu.ru · Поддержка · #7', similarity: 0.29, inText: false, rrf: 0.0201 },
+      { place: 1, sectionId: 's-3', chunkId: 16, title: 'При пересдаче экзамена стипендия не назначается…', path: 'tpu.ru — Положение о стипендиях — #16', similarity: 0.81, inText: true, rrf: 0.0328 },
+      { place: 2, sectionId: 's-2', chunkId: 3, title: 'Государственная академическая стипендия назначается…', path: 'lk.tpu.ru — Стипендии — #3', similarity: 0.74, inText: true, rrf: 0.0315 },
+      { place: 3, sectionId: 's-1', chunkId: 2, title: 'Ликвидация академической задолженности: сроки и порядок', path: 'rasp.tpu.ru — Пересдачи — #2', similarity: 0.61, inText: true, rrf: 0.031 },
+      { place: 4, sectionId: 's-4', chunkId: 4, title: 'Повышенная стипендия за научную деятельность: условия…', path: 'devdocs.tpu.ru — Исследования — #4', similarity: 0.58, inText: false, rrf: 0.029 },
+      { place: 5, sectionId: 's-5', chunkId: 7, title: 'Ниже порога — материальная помощь для студентов', path: 'help.tpu.ru — Поддержка — #7', similarity: 0.29, inText: false, rrf: 0.0201 },
     ];
     return {
       status: 200,

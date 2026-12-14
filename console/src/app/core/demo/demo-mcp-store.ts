@@ -110,7 +110,7 @@ export class DemoMcpStore {
   }
 
   private generateLiveCall(): void {
-    const tools = ['rasp.day', 'docs_search', 'lk.profile', 'rasp.week', 'devdocs.search'];
+    const tools = ['rasp.day', 'docs_search', 'rasp.week', 'devdocs.search'];
     const clients = ['Сайт «Мой ТПУ»', 'Бот «Помоги мне»', 'Claude Code · деканат', 'Мобильное приложение'];
     const tool = tools[Math.floor(Math.random() * tools.length)];
     const client = clients[Math.floor(Math.random() * clients.length)];

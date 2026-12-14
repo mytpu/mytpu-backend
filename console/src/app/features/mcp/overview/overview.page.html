@@ -89,7 +89,7 @@
                 <div class="integration-info">
                   <span class="integration-name">{{ item.title }}</span>
                   <span class="integration-sub">
-                    {{ item.id }} · {{ 'mcp.overview.toolsCount' | t: { count: item.tools.length } }}
+                    {{ item.id }} — {{ 'mcp.overview.toolsCount' | t: { count: item.tools.length } }}
                   </span>
                 </div>
                 <div class="integration-status">
@@ -126,8 +126,8 @@
               <span class="keys-unit">{{ 'mcp.overview.activeKeys' | t }}</span>
             </div>
             <div class="keys-chips">
-              <app-badge kind="warn">{{ 'mcp.overview.expiringChip' | t: { count: 2 } }}</app-badge>
-              <app-badge kind="info">{{ 'mcp.overview.reissueChip' | t: { count: 1 } }}</app-badge>
+        <app-badge kind="warn" [bordered]="false">{{ 'mcp.overview.expiringChip' | t: { count: 2 } }}</app-badge>
+        <app-badge kind="info" [bordered]="false">{{ 'mcp.overview.reissueChip' | t: { count: 1 } }}</app-badge>
             </div>
           </div>
         </app-card>
@@ -156,7 +156,7 @@
             @for (t of slowestTools(); track t.tool) {
               <div class="slow-item">
                 <span class="slow-tag">{{ t.tool }}</span>
-                <app-badge kind="warn">
+            <app-badge kind="warn" [bordered]="false">
                   {{ 'mcp.overview.ms' | t: { ms: t.p95Ms || t.avgMs } }}
                 </app-badge>
               </div>

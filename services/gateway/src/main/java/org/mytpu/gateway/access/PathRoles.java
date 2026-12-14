@@ -18,6 +18,10 @@ public final class PathRoles {
         return path.equals("/mcp") || path.startsWith("/mcp/");
     }
 
+    public static boolean isAcademicApp(String path) {
+        return path.equals("/app/academic") || path.startsWith("/app/academic/");
+    }
+
     public static boolean isConsole(String path) {
         return path.startsWith("/internal/") || path.equals("/admin/api") || path.startsWith("/admin/api/");
     }

@@ -6,7 +6,7 @@
 .integrations-page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .search-bar {
@@ -22,8 +22,8 @@
   background: var(--bg-tile);
   border: 1px solid var(--border-tile);
   border-radius: var(--radius-button);
-  padding: 6px 12px;
-  width: 240px;
+  padding: 4px 10px;
+  width: 220px;
 }
 
 .search-icon {

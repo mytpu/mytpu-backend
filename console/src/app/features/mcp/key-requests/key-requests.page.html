@@ -49,7 +49,8 @@
               >
                 <td>
                   <div class="requester-col">
-                    <span class="requester-name">{{ r.requester }} · {{ r.contact }}</span>
+                    <span class="requester-name">{{ r.requester }}</span>
+                    <span class="requester-contact">{{ r.contact }}</span>
                     <span class="requester-purpose">{{ r.purpose }}</span>
                   </div>
                 </td>
@@ -62,7 +63,7 @@
                 </td>
                 <td>
                   <app-badge [kind]="r.kind === 'demo' ? 'info' : 'neutral'">
-                    {{ r.kind }} · {{ 'mcp.requests.daysFormat' | t: { days: r.days } }}
+                    {{ r.kind }}, {{ 'mcp.requests.daysFormat' | t: { days: r.days } }}
                   </app-badge>
                 </td>
                 <td>
@@ -81,10 +82,10 @@
                 <tr (click)="selectRequest(d)">
                   <td>
                     <div class="requester-col">
-                      <span class="requester-name">{{ d.requester }} · {{ d.contact }}</span>
+                      <span class="requester-name">{{ d.requester }} — {{ d.contact }}</span>
                       <span class="requester-purpose">
                         @if (d.status === 'approved') {
-                          {{ 'mcp.requests.statusApproved' | t }} {{ d.decidedBy }} · {{ d.clientId }}
+                          {{ 'mcp.requests.statusApproved' | t }} {{ d.decidedBy }} — {{ d.clientId }}
                         } @else {
                           {{ 'mcp.requests.statusRejected' | t }} {{ d.decidedBy }}: «{{ d.rejectReason }}»
                         }
@@ -97,7 +98,7 @@
                     </app-badge>
                   </td>
                   <td>
-                    <span class="decided-kind">{{ d.kind }} · {{ 'mcp.requests.daysFormat' | t: { days: d.days } }}</span>
+                    <span class="decided-kind">{{ d.kind }} — {{ 'mcp.requests.daysFormat' | t: { days: d.days } }}</span>
                   </td>
                   <td>
                     <span class="date-text">{{ formatDate(d.decidedAt) }}</span>
@@ -108,10 +109,6 @@
           </div>
         }
 
-        <div class="security-banner">
-          <app-icon name="lock" [size]="16" class="banner-icon" />
-          <span class="banner-text">{{ 'mcp.requests.securityNote' | t }}</span>
-        </div>
       </div>
 
       <div class="side-column">

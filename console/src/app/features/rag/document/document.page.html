@@ -19,7 +19,7 @@
       <div class="title-group">
         <h1 class="page-title">{{ d.title }}</h1>
         <p class="page-subtitle">
-          {{ d.url }} · {{ sections().length }} {{ 'rag.common.sections' | t }} · {{ d.chunks }} {{ 'rag.common.chunks' | t }}
+          {{ d.url }} — {{ sections().length }} {{ 'rag.common.sections' | t }} — {{ d.chunks }} {{ 'rag.common.chunks' | t }}
         </p>
       </div>
 
@@ -69,7 +69,7 @@
               <div class="chunk-head">
                 <span class="chunk-tag">#{{ c.ord }}</span>
                 <span class="chunk-meta">
-                  {{ c.tokens }} {{ 'rag.common.tokens' | t }} · {{ c.heading }}
+                  {{ c.tokens }} {{ 'rag.common.tokens' | t }} — {{ c.heading }}
                 </span>
               </div>
               <p class="chunk-text">
@@ -103,7 +103,7 @@
         </div>
         <div class="prop-kv">
           <span class="prop-k">{{ 'rag.document.propVectors' | t }}</span>
-          <span class="prop-v">multilingual-e5-small · v2</span>
+          <span class="prop-v">multilingual-e5-small — v2</span>
         </div>
 
         <div class="prop-kv">
@@ -151,7 +151,7 @@
         <div class="dialog-body">
           <div class="doc-card">
             <span class="doc-title">{{ d.title }}</span>
-            <span class="doc-meta">{{ d.url }} · {{ d.chunks }} {{ 'rag.common.chunks' | t }}</span>
+            <span class="doc-meta">{{ d.url }} — {{ d.chunks }} {{ 'rag.common.chunks' | t }}</span>
           </div>
           <p class="dialog-desc">{{ 'rag.documents.deleteDialogDesc' | t }}</p>
         </div>

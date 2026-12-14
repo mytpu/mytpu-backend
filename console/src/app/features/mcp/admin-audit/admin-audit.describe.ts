@@ -120,7 +120,7 @@ export function summarize(row: AdminRow, t: Translate): AuditSummary {
   }
 
   if (failed) {
-    note = s('failed', { status: status! }) + (note ? ` · ${note}` : '');
+    note = s('failed', { status: status! }) + (note ? ` — ${note}` : '');
   }
   return { title, note, failed };
 }
