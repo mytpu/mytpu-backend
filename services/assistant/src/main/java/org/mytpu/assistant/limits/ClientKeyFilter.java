@@ -58,10 +58,14 @@ public class ClientKeyFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = PATHS.getPathWithinApplication(request);
+        // /admin/** проверяет AssistantAdminKeyFilter по assistant_admin_key, а не ключом клиента чата
+        if (path.equals("/admin") || path.startsWith("/admin/")) {
+            return true;
+        }
         if (expected == null && sessionOrigin.isBlank()) {
             return true;
         }
-        String path = PATHS.getPathWithinApplication(request);
         return path.equals("/actuator/health") || path.startsWith("/actuator/health/");
     }
 

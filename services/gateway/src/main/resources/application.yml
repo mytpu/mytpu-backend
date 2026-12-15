@@ -62,6 +62,8 @@ mytpu:
     dev-tools: false
     docs:
       url: ${RAG_URL:http://rag:8080}
+    assistant:
+      url: ${ASSISTANT_URL:http://assistant:8080}
     # Лимиты инструментов: срок кэша, таймаут, вызовов в минуту на клиента
     tools:
       limits:

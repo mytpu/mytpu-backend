@@ -19,6 +19,7 @@ names=(
     gateway_audit_key
     connector_vault_key
     rag_admin_key
+    assistant_admin_key
     ml_api_key
 )
 

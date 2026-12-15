@@ -1,35 +1,21 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t.pipe';
-import { BadgeComponent, BadgeKind } from '../../../ui/badge/badge.component';
+import { BadgeComponent } from '../../../ui/badge/badge.component';
 import { ButtonComponent } from '../../../ui/button/button.component';
+import { DateRange, DateRangeComponent } from '../../../ui/date-range/date-range.component';
 import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.component';
 import { IconComponent } from '../../../ui/icon/icon.component';
 import { SelectComponent, SelectOption } from '../../../ui/select/select.component';
 import { SkeletonComponent } from '../../../ui/skeleton/skeleton.component';
 import { TableComponent } from '../../../ui/table/table.component';
 import { AdminAuditApi } from './admin-audit.api';
-import { actionKind, actionLabel, AuditSummary, objectLabel, summarize } from './admin-audit.describe';
-import { AuditDetails, details } from './admin-audit.fields';
 import { AdminRow } from './admin-audit.model';
-
-type Period = 'today' | '24h' | '7d' | '30d';
-
-/** Строка журнала, подготовленная для показа: итог и подписи считаются один раз при загрузке */
-interface AuditView {
-  row: AdminRow;
-  date: string;
-  time: string;
-  action: string;
-  kind: BadgeKind;
-  object: string;
-  summary: AuditSummary;
-  details: AuditDetails;
-}
+import { PERIOD_PRESETS, Period, rangeForPeriod } from './admin-audit.period';
+import { AuditView, auditView } from './admin-audit.view';
 
 const PAGE = 100;
 const OBJECT_TYPES = ['mode', 'tool', 'integration', 'key', 'key_request', 'connector', 'rag'];
-const PERIOD_HOURS: Record<Exclude<Period, 'today'>, number> = { '24h': 24, '7d': 24 * 7, '30d': 24 * 30 };
 
 @Component({
   selector: 'app-admin-audit-page',
@@ -38,6 +24,7 @@ const PERIOD_HOURS: Record<Exclude<Period, 'today'>, number> = { '24h': 24, '7d'
     TPipe,
     BadgeComponent,
     ButtonComponent,
+    DateRangeComponent,
     EmptyStateComponent,
     IconComponent,
     SelectComponent,
@@ -61,16 +48,14 @@ export class AdminAuditPage implements OnInit {
 
   readonly actorFilter = signal<string>('');
   readonly typeFilter = signal<string>('');
-  readonly periodFilter = signal<Period>('today');
+  readonly rangeFrom = signal<Date>(rangeForPeriod('today').from);
+  readonly rangeTo = signal<Date>(rangeForPeriod('today').to);
+  readonly activePeriod = signal<Period | null>('today');
+  readonly rangeError = signal<string | null>(null);
+  readonly periodPresets = PERIOD_PRESETS;
 
   private readonly knownActors = signal<ReadonlyMap<string, string>>(new Map());
 
-  readonly periodOptions: SelectOption<Period>[] = [
-    { value: 'today', label: this.t('mcp.adminAudit.filterPeriodToday') },
-    { value: '24h', label: this.t('mcp.adminAudit.filterPeriod24h') },
-    { value: '7d', label: this.t('mcp.adminAudit.filterPeriod7d') },
-    { value: '30d', label: this.t('mcp.adminAudit.filterPeriod30d') },
-  ];
   readonly typeOptions: SelectOption[] = [
     { value: '', label: this.t('mcp.adminAudit.filterActionAll') },
     ...OBJECT_TYPES.map((type) => ({ value: type, label: this.t(`mcp.adminAudit.objects.${type}`) })),
@@ -107,9 +92,18 @@ export class AdminAuditPage implements OnInit {
   }
 
   private fetch(before: number | undefined, apply: (views: AuditView[]) => void, done: () => void): void {
+    const from = this.rangeFrom();
+    const to = this.rangeTo();
+    if (from.getTime() > to.getTime()) {
+      this.rangeError.set('mcp.adminAudit.rangeError');
+      done();
+      return;
+    }
+    this.rangeError.set(null);
     this.api
       .list({
-        from: this.periodStart().toISOString(),
+        from: from.toISOString(),
+        to: to.toISOString(),
         actor: this.actorFilter() || undefined,
         type: this.typeFilter() || undefined,
         before,
@@ -118,7 +112,7 @@ export class AdminAuditPage implements OnInit {
       .subscribe({
         next: (res) => {
           this.recordActors(res);
-          apply(res.map((row) => this.view(row)));
+          apply(res.map((row) => auditView(row, this.t)));
           this.hasMore.set(res.length === PAGE);
           done();
         },
@@ -127,32 +121,6 @@ export class AdminAuditPage implements OnInit {
           done();
         },
       });
-  }
-
-  private periodStart(): Date {
-    const period = this.periodFilter();
-    if (period === 'today') {
-      const d = new Date();
-      d.setHours(0, 0, 0, 0);
-      return d;
-    }
-    return new Date(Date.now() - PERIOD_HOURS[period] * 3600_000);
-  }
-
-  private view(row: AdminRow): AuditView {
-    const d = new Date(row.at);
-    const two = (n: number) => String(n).padStart(2, '0');
-    const summary = summarize(row, this.t);
-    return {
-      row,
-      date: `${two(d.getDate())}.${two(d.getMonth() + 1)}`,
-      time: `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`,
-      action: actionLabel(row.action, this.t),
-      kind: actionKind(row, summary.failed),
-      object: objectLabel(row, this.t),
-      summary,
-      details: details(row),
-    };
   }
 
   private recordActors(rows: AdminRow[]): void {
@@ -182,15 +150,31 @@ export class AdminAuditPage implements OnInit {
     this.loadData();
   }
 
-  onPeriodChange(val: Period): void {
-    this.periodFilter.set(val);
+  onPreset(period: Period): void {
+    this.activePeriod.set(period);
+    this.applyRange(rangeForPeriod(period));
+  }
+
+  onRangeChange(range: DateRange): void {
+    this.activePeriod.set(null);
+    this.applyRange(range);
+  }
+
+  private applyRange(range: DateRange): void {
+    if (range.from.getTime() > range.to.getTime()) {
+      this.rangeError.set('mcp.adminAudit.rangeError');
+      return;
+    }
+    this.rangeFrom.set(range.from);
+    this.rangeTo.set(range.to);
+    this.rangeError.set(null);
     this.loadData();
   }
 
   resetFilters(): void {
     this.actorFilter.set('');
     this.typeFilter.set('');
-    this.periodFilter.set('today');
-    this.loadData();
+    this.activePeriod.set('today');
+    this.applyRange(rangeForPeriod('today'));
   }
 }

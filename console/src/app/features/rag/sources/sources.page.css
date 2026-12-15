@@ -11,6 +11,23 @@
   gap: var(--space-4);
 }
 
+.action-banner {
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.action-banner.is-error {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.action-banner.is-notice {
+  background: var(--info-soft);
+  color: var(--info-text);
+}
+
 .title-group {
   display: flex;
   flex-direction: column;
@@ -80,6 +97,11 @@
 
 .source-addr {
   font-size: 12px;
+  color: var(--text-muted);
+}
+
+.source-note {
+  font-size: 11px;
   color: var(--text-muted);
 }
 

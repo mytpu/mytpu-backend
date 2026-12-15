@@ -84,7 +84,8 @@ class TpuAcademicClientTest {
         assertThat(contract.items("schedule", json.readTree("""
                 {"data":[{"begin":"2026-12-10 08:30:00","finish":"2026-12-10 10:05:00","name":"Математика","room":"310"}]}
                 """))).isEqualTo(json.readTree("""
-                [{"dayOfWeek":"THURSDAY","start":"08:30","end":"10:05","subject":"Математика","room":"310"}]
+                [{"dayOfWeek":"THURSDAY","start":"08:30","end":"10:05","subject":"Математика","room":"310",
+                  "building":"","teacher":"","kind":""}]
                 """));
     }
 
@@ -95,7 +96,9 @@ class TpuAcademicClientTest {
                   "profile":{"ownerId":"/user_id","studyInfoPath":"/student/info-study","studentId":"/data/studies/0/id","semester":"/data/studies/0/study/current/semester"},
                   "grades":{"mode":"tpu_checkpoints","items":"/data","fields":{"subject":"/subject/name"},"checkpoints":"/checkpoints","checkpointScore":"/summary/score","checkpointLimit":"/summary/limit"},
                   "attendance":{"mode":"empty"},
-                  "schedule":{"path":"/rasp/event","optionalRoom":true,"items":"/event","fields":{"start":"/start","end":"/end","subject":"/disciplina/0/full_name","room":"/place/nomer","building":"/place/korpus","teacher":"/teacher/0/fio","kind":"/vid"}}
+                  "schedule":{"path":"/rasp/event","optionalRoom":true,"items":"/event","fields":{
+                    "start":"/start","end":"/end","subject":"/disciplina/0/full_name","room":"/place/nomer",
+                    "building":"/place/korpus","teacher":"/lichnost/*/title","kind":"/tip/full_name"}}
                 }
                 """;
         var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
@@ -138,14 +141,23 @@ class TpuAcademicClientTest {
         var rasp = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app");
         when(transport.request(rasp, "GET", Map.of())).thenReturn(json.readTree("""
                 {"event":[
-                  {"start":"2026-12-08 16:10:00","end":"2026-12-08 17:45:00","place":null,"disciplina":[{"full_name":"Онлайн-лекция"}]},
-                  {"start":"2026-12-07 08:30:00","end":"2026-12-07 10:05:00","vid":"ПР","teacher":[{"fio":"Ануфриева Т. Н."}],"place":{"nomer":"201/3","korpus":"10"},"disciplina":[{"full_name":"Математика"}]}
+                  {"start":"2026-12-08 16:10:00","end":"2026-12-08 17:45:00","place":null,
+                   "disciplina":[{"full_name":"Онлайн-лекция"}],"tip":{"full_name":"Практика"}},
+                  {"start":"2026-12-07 08:30:00","end":"2026-12-07 10:05:00","place":{"korpus":10,"nomer":"201/3"},
+                   "disciplina":[{"full_name":"Математика"}],"lichnost":[{"title":" Преподаватель А "},{"title":"Преподаватель Б"}],
+                   "tip":{"full_name":"Лекция"}},
+                  {"start":"2026-12-09 10:25:00","end":"2026-12-09 12:00:00",
+                   "disciplina":[{"full_name":"Инженерная графика"}]}
                 ]}
                 """));
         assertThat(liveClient.read(request, "schedule", "registered-app").items()).isEqualTo(json.readTree("""
                 [
-                  {"dayOfWeek":"MONDAY","start":"08:30","end":"10:05","subject":"Математика","room":"201/3","building":"10","teacher":"Ануфриева Т. Н.","kind":"ПР"},
-                  {"dayOfWeek":"TUESDAY","start":"16:10","end":"17:45","subject":"Онлайн-лекция","room":""}
+                  {"dayOfWeek":"MONDAY","start":"08:30","end":"10:05","subject":"Математика","room":"201/3",
+                   "building":"10","teacher":"Преподаватель А, Преподаватель Б","kind":"Лекция"},
+                  {"dayOfWeek":"TUESDAY","start":"16:10","end":"17:45","subject":"Онлайн-лекция","room":"",
+                   "building":"","teacher":"","kind":"Практика"},
+                  {"dayOfWeek":"WEDNESDAY","start":"10:25","end":"12:00","subject":"Инженерная графика",
+                   "room":"","building":"","teacher":"","kind":""}
                 ]
                 """));
     }

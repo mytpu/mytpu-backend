@@ -13,20 +13,23 @@ import { ToolRowComponent } from './tool-row.component';
         <div class="integration-node">
           <app-integration-row
             [integration]="item.integration"
-            [expanded]="isExpanded(item.integration.id)"
+            [expanded]="isExpanded(item)"
             [canChange]="canChange()"
-            (toggleExpand)="toggleExpand(item.integration.id)"
+            [hasTools]="item.tools.length > 0"
+            [busy]="busyIntegrations().has(item.integration.id)"
+            (toggleExpand)="toggleExpand(item)"
             (toggle)="onIntegToggle(item, $event)"
           />
 
-          @if (isExpanded(item.integration.id)) {
-            <div class="tools-list">
+          @if (isExpanded(item)) {
+            <div class="tools-list" animate.enter="m-reveal-enter" animate.leave="m-reveal-leave">
               @for (tool of item.tools; track tool.name) {
                 <app-tool-row
                   [tool]="tool"
                   [selected]="selectedTool()?.name === tool.name"
                   [parentEnabled]="item.integration.enabled"
                   [canChange]="canChange()"
+                  [busy]="busyTools().has(tool.name)"
                   (select)="toolSelect.emit({ tool, integration: item.integration })"
                   (toggle)="onToolToggle(tool, $event)"
                 />
@@ -68,6 +71,8 @@ export class IntegrationsTreeComponent {
   readonly items = input.required<IntegrationView[]>();
   readonly selectedTool = input<ToolView | null>(null);
   readonly canChange = input<boolean>(true);
+  readonly busyIntegrations = input<ReadonlySet<string>>(new Set<string>());
+  readonly busyTools = input<ReadonlySet<string>>(new Set<string>());
 
   readonly toolSelect = output<{ tool: ToolView; integration: IntegrationView['integration'] }>();
   readonly integToggle = output<{ integration: IntegrationView['integration']; enabled: boolean }>();
@@ -75,11 +80,13 @@ export class IntegrationsTreeComponent {
 
   readonly expandedIds = signal<Set<string>>(new Set(['lk', 'rasp', 'lms', 'help', 'devdocs', 'site', 'mail']));
 
-  isExpanded(id: string): boolean {
-    return this.expandedIds().has(id);
+  isExpanded(item: IntegrationView): boolean {
+    return item.tools.length > 0 && this.expandedIds().has(item.integration.id);
   }
 
-  toggleExpand(id: string): void {
+  toggleExpand(item: IntegrationView): void {
+    if (item.tools.length === 0) return;
+    const id = item.integration.id;
     const s = new Set(this.expandedIds());
     if (s.has(id)) s.delete(id);
     else s.add(id);

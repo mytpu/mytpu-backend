@@ -6,8 +6,10 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import tools.jackson.core.JsonPointer;
@@ -17,11 +19,13 @@ import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
 final class TpuAcademicContract {
+    private static final List<String> SCHEDULE_FIELDS = List.of(
+            "start", "end", "subject", "room", "building", "teacher", "kind");
+    private static final Set<String> OPTIONAL_SCHEDULE_FIELDS = Set.of("building", "teacher", "kind");
     private static final Map<String, List<String>> FIELDS = Map.of(
             "grades", List.of("subject", "score", "maxScore"),
             "attendance", List.of("date", "subject", "status"),
-            "schedule", List.of("start", "end", "subject", "room"));
-    private static final List<String> OPTIONAL_SCHEDULE_FIELDS = List.of("building", "teacher", "kind");
+            "schedule", SCHEDULE_FIELDS);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final Pattern SAFE_PATH = Pattern.compile("^/[A-Za-z0-9/_-]+$");
 
@@ -31,6 +35,13 @@ final class TpuAcademicContract {
     private final String gradesMode;
     private final String attendanceMode;
     private final boolean optionalRoom;
+    private final Map<String, Selector> scheduleSelectors;
+
+    private record Selector(JsonPointer pointer, List<String> segments) {
+        boolean wildcard() {
+            return segments != null;
+        }
+    }
 
     TpuAcademicContract(String config, JsonMapper json) {
         try {
@@ -51,13 +62,7 @@ final class TpuAcademicContract {
                 pointer(profile, "scheduleRequest");
             }
             pointer(scheduleSection, "items");
-            FIELDS.get("schedule").forEach(field -> pointer(scheduleSection.path("fields"), field));
-            for (String field : OPTIONAL_SCHEDULE_FIELDS) {
-                var opt = scheduleSection.path("fields").path(field);
-                if (!opt.isMissingNode() && !opt.isNull()) {
-                    pointer(scheduleSection.path("fields"), field);
-                }
-            }
+            this.scheduleSelectors = scheduleSelectors(scheduleSection.path("fields"));
 
             var gradesSection = this.config.path("grades");
             this.gradesMode = mode(gradesSection, "fields", "tpu_checkpoints");
@@ -120,9 +125,13 @@ final class TpuAcademicContract {
         for (var item : items) {
             var projected = JsonNodeFactory.instance.objectNode();
             for (String field : FIELDS.get(resource)) {
-                var value = item.at(pointer(section.path("fields"), field));
-                if (value.isMissingNode() || value.isNull()) {
-                    if ("schedule".equals(resource) && "room".equals(field) && optionalRoom) {
+                var value = "schedule".equals(resource)
+                        ? scheduleValue(item, field)
+                        : item.at(pointer(section.path("fields"), field));
+                if (value == null || value.isMissingNode() || value.isNull()) {
+                    boolean optional = "schedule".equals(resource)
+                            && ("room".equals(field) ? optionalRoom : OPTIONAL_SCHEDULE_FIELDS.contains(field));
+                    if (optional) {
                         projected.put(field, "");
                         continue;
                     }
@@ -161,6 +170,101 @@ final class TpuAcademicContract {
         var result = JsonNodeFactory.instance.arrayNode();
         rows.forEach(result::add);
         return result;
+    }
+
+    /**
+     * Значение поля расписания: обычный JSON Pointer или путь со звёздочкой по массиву ({@code /lichnost/*&#47;title}).
+     * Звёздочка собирает все строковые значения; преподаватели склеиваются через «, ».
+     */
+    private JsonNode scheduleValue(JsonNode item, String field) {
+        Selector selector = scheduleSelectors.get(field);
+        if (selector == null) {
+            return null;
+        }
+        if (!selector.wildcard()) {
+            var value = item.at(selector.pointer());
+            if (!OPTIONAL_SCHEDULE_FIELDS.contains(field)) {
+                return value;
+            }
+            if (value.isMissingNode() || value.isNull() || !(value.isString() || value.isIntegralNumber())) {
+                return null;
+            }
+            String text = value.asText().strip();
+            if (text.length() > 512) {
+                throw AcademicJsonTransport.unavailable();
+            }
+            return JsonNodeFactory.instance.textNode(text);
+        }
+        List<JsonNode> matches = new ArrayList<>();
+        collect(item, selector.segments(), 0, matches);
+        List<String> values = new ArrayList<>();
+        for (JsonNode match : matches) {
+            if (match.isMissingNode() || match.isNull()) continue;
+            if (!(match.isString() || match.isIntegralNumber())) continue;
+            String text = match.asText().strip();
+            if (!text.isBlank()) values.add(text);
+        }
+        String joined = String.join(", ", values);
+        if (joined.length() > 512) {
+            throw AcademicJsonTransport.unavailable();
+        }
+        return JsonNodeFactory.instance.textNode(joined);
+    }
+
+    private static void collect(JsonNode node, List<String> segments, int index, List<JsonNode> matches) {
+        if (index == segments.size()) {
+            matches.add(node);
+            return;
+        }
+        String segment = segments.get(index);
+        if ("*".equals(segment)) {
+            if (node.isArray()) {
+                for (JsonNode child : node) collect(child, segments, index + 1, matches);
+            }
+            return;
+        }
+        if (node.isObject()) collect(node.path(segment), segments, index + 1, matches);
+    }
+
+    private static Map<String, Selector> scheduleSelectors(JsonNode fields) {
+        Map<String, Selector> selectors = new LinkedHashMap<>();
+        for (String field : SCHEDULE_FIELDS) {
+            var node = fields.path(field);
+            if (node.isMissingNode() || node.isNull()) {
+                if (!OPTIONAL_SCHEDULE_FIELDS.contains(field)) {
+                    throw new IllegalArgumentException("Нет селектора поля расписания: " + field);
+                }
+                continue;
+            }
+            if (!node.isString() || node.asText().isEmpty() || node.asText().length() > 250) {
+                throw new IllegalArgumentException("Некорректный селектор учебного контракта");
+            }
+            String raw = node.asText();
+            if (raw.contains("*")) {
+                if (!"teacher".equals(field)) {
+                    throw new IllegalArgumentException("Звёздочка в селекторе расписания допустима только для teacher");
+                }
+                selectors.put(field, new Selector(null, segments(raw)));
+            } else {
+                selectors.put(field, new Selector(JsonPointer.compile(raw), null));
+            }
+        }
+        return Map.copyOf(selectors);
+    }
+
+    private static List<String> segments(String raw) {
+        if (!raw.startsWith("/")) {
+            throw new IllegalArgumentException("Некорректный селектор учебного контракта");
+        }
+        String[] parts = raw.substring(1).split("/", -1);
+        List<String> segments = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            if (part.isEmpty() || (part.contains("*") && !part.equals("*"))) {
+                throw new IllegalArgumentException("Некорректный селектор учебного контракта");
+            }
+            segments.add(part.replace("~1", "/").replace("~0", "~"));
+        }
+        return List.copyOf(segments);
     }
 
     private static JsonNode checkpointGrades(JsonNode section, JsonNode items) {

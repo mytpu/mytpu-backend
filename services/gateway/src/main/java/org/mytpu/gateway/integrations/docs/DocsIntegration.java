@@ -9,7 +9,7 @@ import org.mytpu.tool.api.Tool;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/** Документы ТПУ (статьи help.tpu.ru, страницы сайта) через сервис rag. Нужен сервисный ключ gateway → rag. */
+/** Общая база знаний ТПУ (help.tpu.ru, tpu.ru, devdocs.tpu.ru) через сервис rag. Нужен сервисный ключ gateway → rag. */
 @Component
 public class DocsIntegration implements Integration {
     static final String SECRET = "rag_internal_key";

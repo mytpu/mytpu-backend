@@ -12,10 +12,20 @@ import { IntegrationStatus } from './integrations.model';
   standalone: true,
   imports: [TPipe, BadgeComponent, IconComponent, ToggleComponent],
   template: `
-    <div class="integration-row" (click)="toggleExpand.emit()">
-      <button type="button" class="expand-btn" [attr.aria-expanded]="expanded()">
-        <app-icon [name]="expanded() ? 'chevDown' : 'chevRight'" [size]="16" />
-      </button>
+    <div class="integration-row" [attr.aria-busy]="busy()">
+      @if (hasTools()) {
+        <button
+          type="button"
+          class="expand-btn"
+          [attr.aria-expanded]="expanded()"
+          [attr.aria-label]="(expanded() ? 'mcp.integrations.collapseTools' : 'mcp.integrations.expandTools') | t"
+          (click)="toggleExpand.emit()"
+        >
+          <app-icon [name]="expanded() ? 'chevDown' : 'chevRight'" [size]="16" />
+        </button>
+      } @else {
+        <span class="expand-spacer" aria-hidden="true"></span>
+      }
       <div [class]="'source-sq ' + getSourceClass(integration().id)">
         <app-icon [name]="getSourceIcon(integration().id)" [size]="18" />
       </div>
@@ -24,7 +34,9 @@ import { IntegrationStatus } from './integrations.model';
         <span class="integ-sub">{{ getDomain(integration().id) }}</span>
       </div>
       <div class="chips-col">
-        @if (integration().missingSecrets.length) {
+        @if (busy()) {
+          <app-badge kind="info">{{ busyLabel() | t }}</app-badge>
+        } @else if (integration().missingSecrets.length) {
           <app-badge kind="warn">{{ 'mcp.integrations.serviceStatusNeedsKey' | t }}</app-badge>
         } @else if (integration().enabled) {
           <app-badge kind="ok">{{ 'mcp.integrations.serviceStatusWorking' | t }}</app-badge>
@@ -35,7 +47,7 @@ import { IntegrationStatus } from './integrations.model';
       <div class="toggle-wrap" (click)="$event.stopPropagation()">
         <app-toggle
           [checked]="integration().enabled"
-          [disabled]="!canChange()"
+          [disabled]="!canChange() || busy()"
           (changed)="toggle.emit($event)"
         />
       </div>
@@ -51,7 +63,6 @@ import { IntegrationStatus } from './integrations.model';
       gap: var(--space-3);
       padding: 10px 8px;
       border-radius: var(--radius-card);
-      cursor: pointer;
     }
     .integration-row:hover {
       background: var(--bg-nested);
@@ -64,6 +75,11 @@ import { IntegrationStatus } from './integrations.model';
       cursor: pointer;
       display: flex;
       align-items: center;
+    }
+    .expand-spacer {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
     }
     .source-sq {
       width: 36px;
@@ -106,9 +122,15 @@ export class IntegrationRowComponent {
   readonly integration = input.required<IntegrationStatus>();
   readonly expanded = input<boolean>(false);
   readonly canChange = input<boolean>(true);
+  readonly hasTools = input<boolean>(true);
+  readonly busy = input<boolean>(false);
 
   readonly toggleExpand = output<void>();
   readonly toggle = output<boolean>();
+
+  busyLabel(): string {
+    return this.integration().enabled ? 'mcp.integrations.disabling' : 'mcp.integrations.enabling';
+  }
 
   getSourceIcon(id: string): IconName {
     return serviceAppearance(id).icon;
@@ -121,14 +143,14 @@ export class IntegrationRowComponent {
   getDomain(id: string): string {
     switch (id) {
       case 'lk': return 'lk.tpu.ru';
-      case 'rasp': return 'rasp.tpu.ru';
+      case 'rasp': return 'api.tpu.ru';
       case 'lms': return 'lms.tpu.ru';
       case 'help': return 'help.tpu.ru';
       case 'devdocs': return this.i18n.t('mcp.integrations.hostDevdocs');
       case 'site': return this.i18n.t('mcp.integrations.hostSite');
       case 'mail': return 'mail.tpu.ru';
       case 'auth': return 'api.tpu.ru';
-      case 'docs': return 'devdocs.tpu.ru';
+      case 'docs': return this.i18n.t('mcp.integrations.hostDocs');
       case 'academic': return 'api.tpu.ru';
       default: return '';
     }

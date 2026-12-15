@@ -1,7 +1,7 @@
 {
   "demo-student": {
     "schedule": [
-      {"dayOfWeek": "MONDAY", "start": "08:30", "end": "10:05", "subject": "Математический анализ", "room": "101"}
+      {"dayOfWeek": "MONDAY", "start": "08:30", "end": "10:05", "subject": "Математический анализ", "room": "101", "building": "Учебный корпус", "teacher": "Преподаватель А", "kind": "Лекция"}
     ],
     "attendance": [
       {"date": "2026-11-30", "subject": "Математический анализ", "status": "present"}
@@ -12,7 +12,7 @@
   },
   "demo-student-2": {
     "schedule": [
-      {"dayOfWeek": "TUESDAY", "start": "10:25", "end": "12:00", "subject": "Инженерная графика", "room": "205"}
+      {"dayOfWeek": "TUESDAY", "start": "10:25", "end": "12:00", "subject": "Инженерная графика", "room": "205", "building": "Учебный корпус", "teacher": "Преподаватель Б", "kind": "Практика"}
     ],
     "attendance": [],
     "grades": [

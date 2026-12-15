@@ -94,6 +94,10 @@ touch secrets/.ml_api_key_set
 (подсеть `CORE_SUBNET`, по умолчанию `172.31.241.0/24`). Ключ выдаётся один раз после запуска `up.sh`; пока файл
 `secrets/assistant_gateway_key` пустой, помощник отвечает шаблонами без инструментов. Ключ сразу пишется в файл
 секрета и в консоль не выводится:
+
+`dev-secrets.sh` создаёт и `secrets/assistant_admin_key` (шлюз → assistant `/admin`, вопросы замера), и
+`secrets/assistant_db_password` (БД assistant). Вопросы замера импортируются из консоли «Замер» → «Ассистент»;
+без `ASSISTANT_DB_URL` или при недоступной БД API замера отвечает 503, а чат работает.
 ```bash
 cd ~/mytpu/deploy
 # umask в скобках: файл с ключом создаёт эта оболочка, umask внутри issue-key.sh на него не действует

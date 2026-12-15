@@ -1,0 +1,72 @@
+<button
+  #trigger
+  cdkOverlayOrigin
+  #origin="cdkOverlayOrigin"
+  type="button"
+  class="range-trigger"
+  [class.is-open]="open()"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="open()"
+  [attr.aria-controls]="open() ? id + '-panel' : null"
+  [attr.aria-label]="ariaLabel()"
+  (click)="toggle()"
+>
+  <app-icon name="calendar" [size]="16" class="range-icon" />
+  <span class="range-value">{{ label() }}</span>
+  <app-icon name="chevDown" [size]="16" class="range-chevron" />
+</button>
+
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="origin"
+  [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayPositions]="positions"
+  [cdkConnectedOverlayMinWidth]="triggerWidth()"
+  [cdkConnectedOverlayViewportMargin]="8"
+  (overlayOutsideClick)="outsideClick($event)"
+  (detach)="close()"
+>
+  <div class="range-panel" role="dialog" [id]="id + '-panel'" [attr.aria-label]="ariaLabel()">
+    <div class="calendar-head">
+      <button type="button" class="nav-btn" [attr.aria-label]="'dateRange.prevMonth' | t" (click)="shiftMonth(-1)">
+        <app-icon name="chevLeft" [size]="16" />
+      </button>
+      <span class="month-label">{{ monthLabel() }}</span>
+      <button type="button" class="nav-btn" [attr.aria-label]="'dateRange.nextMonth' | t" (click)="shiftMonth(1)">
+        <app-icon name="chevRight" [size]="16" />
+      </button>
+    </div>
+
+    <div class="weekdays">
+      @for (key of weekdays; track key) {
+        <span class="weekday">{{ key | t }}</span>
+      }
+    </div>
+    <div class="days">
+      @for (day of days(); track day.key) {
+        <button
+          type="button"
+          class="day"
+          [class.is-outside]="!day.inMonth"
+          [class.is-today]="day.isToday"
+          [class.is-edge]="day.isEdge"
+          [class.is-in-range]="day.isInRange"
+          [attr.aria-label]="day.label"
+          [attr.aria-pressed]="day.isEdge"
+          (click)="pick(day.date)"
+        >
+          {{ day.day }}
+        </button>
+      }
+    </div>
+
+    @if (error()) {
+      <div class="range-error" role="alert">{{ error()! | t }}</div>
+    }
+    <div class="range-hint">{{ 'dateRange.hint' | t }}</div>
+    <div class="range-actions">
+      <app-button kind="ghost" size="sm" (btnClick)="close()">{{ 'actions.cancel' | t }}</app-button>
+      <app-button kind="primary" size="sm" (btnClick)="apply()">{{ 'dateRange.apply' | t }}</app-button>
+    </div>
+  </div>
+</ng-template>

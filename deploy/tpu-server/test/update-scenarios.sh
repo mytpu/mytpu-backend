@@ -234,7 +234,7 @@ new_scenario() { # new_scenario <имя>
     STUB_DIR="$ROOT/stub"
     STUB_FIXTURE="$WORK/fixture"
     for name in pg_superuser_password gateway_db_password rag_db_password assistant_db_password \
-                rag_internal_key gateway_audit_key connector_vault_key rag_admin_key ml_api_key; do
+                rag_internal_key gateway_audit_key connector_vault_key rag_admin_key assistant_admin_key ml_api_key; do
         printf 'x' > "$ROOT/config/secrets/$name"
     done
     : > "$ROOT/config/secrets/assistant_gateway_key"

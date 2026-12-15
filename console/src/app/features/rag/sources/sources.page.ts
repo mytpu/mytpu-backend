@@ -6,11 +6,12 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { forkJoin, interval } from 'rxjs';
+import { catchError, forkJoin, interval, of } from 'rxjs';
+import { AdminError } from '../../../core/api/api';
 import { TPipe } from '../../../core/i18n/t.pipe';
 import { I18n } from '../../../core/i18n/i18n.service';
 import { SessionStore } from '../../../core/session/session.store';
-import { BadgeComponent, BadgeKind } from '../../../ui/badge/badge.component';
+import { BadgeComponent } from '../../../ui/badge/badge.component';
 import { ButtonComponent } from '../../../ui/button/button.component';
 import { CardComponent } from '../../../ui/card/card.component';
 import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.component';
@@ -19,6 +20,7 @@ import { SourceDeleteDialogComponent } from './source-delete-dialog.component';
 import { SourceDropzoneComponent } from './source-dropzone.component';
 import { SourcesApi } from './sources.api';
 import { JobItem, SourceItem } from './sources.model';
+import * as sourcesView from './sources.view';
 
 @Component({
   selector: 'app-sources-page',
@@ -46,6 +48,9 @@ export class SourcesPage implements OnInit {
   readonly jobs = signal<JobItem[]>([]);
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
+  readonly actionError = signal<string | null>(null);
+  readonly actionNotice = signal<string | null>(null);
+  readonly reindexing = signal<boolean>(false);
   readonly sourceToDelete = signal<SourceItem | null>(null);
 
   ngOnInit(): void {
@@ -61,7 +66,11 @@ export class SourcesPage implements OnInit {
   }
 
   load(showLoading = false): void {
-    if (showLoading) this.loading.set(true);
+    if (showLoading) {
+      this.loading.set(true);
+      this.actionError.set(null);
+      this.actionNotice.set(null);
+    }
     forkJoin({
       sources: this.api.list(),
       jobs: this.api.getJobs(10),
@@ -102,16 +111,45 @@ export class SourcesPage implements OnInit {
   }
 
   reindexAll(): void {
-    for (const s of this.sources()) {
-      this.reindexSource(s);
-    }
+    if (this.reindexing()) return;
+    const all = this.sources();
+    const withFile = all.filter((s) => this.hasFile(s));
+    const skipped = all.filter((s) => !this.hasFile(s));
+    this.actionError.set(null);
+    this.actionNotice.set(skipped.length
+      ? this.i18n.t('rag.sources.skipNoFile', { names: skipped.map((s) => s.title).join(', ') })
+      : null);
+    if (withFile.length === 0) return;
+    this.reindexing.set(true);
+    forkJoin(withFile.map((s) => this.api.reindex(s.id).pipe(catchError(() => of(null))))).subscribe((results) => {
+      const failed = results.filter((r) => r === null).length;
+      this.reindexing.set(false);
+      if (failed > 0) this.actionError.set(this.i18n.t('rag.sources.errorReindexPartial', { count: failed }));
+      this.pollJobs();
+    });
   }
 
   reindexSource(s: SourceItem): void {
+    if (this.reindexing() || !this.hasFile(s)) return;
+    this.actionError.set(null);
+    this.actionNotice.set(null);
+    this.reindexing.set(true);
     this.api.reindex(s.id).subscribe({
-      next: () => this.pollJobs(),
-      error: () => this.error.set(this.i18n.t('rag.sources.errorReindex')),
+      next: () => {
+        this.reindexing.set(false);
+        this.pollJobs();
+      },
+      error: (err) => {
+        this.reindexing.set(false);
+        this.actionError.set(err instanceof AdminError && err.code === 'source_no_file'
+          ? this.i18n.t('rag.sources.skipNoFileOne', { name: s.title })
+          : this.i18n.t('rag.sources.errorReindex'));
+      },
     });
+  }
+
+  hasFile(s: SourceItem): boolean {
+    return s.fileSize !== null;
   }
 
   promptDelete(s: SourceItem): void {
@@ -131,42 +169,22 @@ export class SourcesPage implements OnInit {
   }
 
   tagLabel(kind: string): string {
-    switch (kind) {
-      case 'site': return this.i18n.t('rag.sources.tagSite');
-      case 'base': return this.i18n.t('rag.sources.tagBase');
-      default: return this.i18n.t('rag.sources.tagConsole');
-    }
+    return sourcesView.tagLabel(kind, this.i18n.t.bind(this.i18n));
   }
 
   formatShortDate(iso?: string): string {
-    if (!iso) return '—';
-    return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+    return sourcesView.formatShortDate(iso);
   }
 
-  jobBadgeKind(status: string): BadgeKind {
-    switch (status) {
-      case 'done': return 'ok';
-      case 'running': return 'info';
-      case 'failed': return 'danger';
-      default: return 'neutral';
-    }
+  jobBadgeKind(status: string) {
+    return sourcesView.jobBadgeKind(status);
   }
 
   jobStatusLabel(status: string): string {
-    switch (status) {
-      case 'done': return this.i18n.t('rag.sources.jobStatusDone');
-      case 'running': return this.i18n.t('rag.sources.jobStatusRunning');
-      case 'failed': return this.i18n.t('rag.sources.jobStatusFailed');
-      case 'queued': return this.i18n.t('rag.sources.jobStatusQueued');
-      default: return status;
-    }
+    return sourcesView.jobStatusLabel(status, this.i18n.t.bind(this.i18n));
   }
 
   stageActive(status: string, idx: number): boolean {
-    if (status === 'done') return true;
-    if (status === 'failed') return idx === 1;
-    if (status === 'running') return idx <= 3;
-    if (status === 'queued') return idx <= 1;
-    return false;
+    return sourcesView.stageActive(status, idx);
   }
 }

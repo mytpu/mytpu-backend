@@ -81,7 +81,7 @@ if [ ! -f "$SECRETS_DIR/assistant_client_key" ]; then
 fi
 # Файловые секреты Compose сохраняют режим при монтировании в контейнер.
 for name in pg_superuser_password gateway_db_password rag_db_password assistant_db_password \
-    rag_internal_key gateway_audit_key connector_vault_key rag_admin_key ml_api_key \
+    rag_internal_key gateway_audit_key connector_vault_key rag_admin_key assistant_admin_key ml_api_key \
     assistant_gateway_key assistant_client_key key_alert_webhook; do
     chmod 644 "$SECRETS_DIR/$name"
 done

@@ -4,6 +4,11 @@ export interface ToolLimitsOverride {
   ratePerMinute?: number;
 }
 
+export interface FieldView {
+  name: string;
+  sensitivity: string;
+}
+
 export interface ToolView {
   name: string;
   scope: string;
@@ -15,6 +20,10 @@ export interface ToolView {
   timeoutMs: number;
   ratePerMinute: number;
   override: ToolLimitsOverride | null;
+  /** Поля ответа, которые можно выключить у ключа. */
+  fields?: FieldView[];
+  /** Все поля ответа, включая публичные — только для показа в каталоге. */
+  outputFields?: FieldView[];
 }
 
 export interface ScopeInfo {

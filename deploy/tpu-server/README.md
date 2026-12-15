@@ -213,6 +213,8 @@ sudo docker compose -f /var/lib/mytpu/state/compose.yml --env-file /var/lib/mytp
 4. Когда клиенты готовы использовать сессии чата, задайте `MYTPU_CHAT_SESSION_ENABLED=true`. Веб отправляет свою cookie с разрешённого HTTPS origin, Android передаёт Bearer. Помощник проверяет сессию через `identity` до вызова модели. На ВМ задайте рабочие `ML_BASE_URL` и `ML_CHAT_MODEL`, а ключ модели положите в `secrets/ml_api_key`. Для поиска помощник использует действующий `assistant_gateway_key` по HTTPS. Для выпуска или отката с выключенным режимом сессий нужен непустой `secrets/assistant_client_key`. Сохраните этот ключ, пока возможен откат на выпуск, который использовал авторизацию клиента.
 5. Сначала проверьте TLS, `/mcp`, health, маршруты входа и статический клиент. Затем проверьте реальный вход с двух учёток, Android App Links и вопрос к модели с вызовом инструмента. При ручном откате обновлятор использует сохранённое окружение предыдущего комплекта. Держите сертификаты, конфигурацию доверия и каталог веб-сборки, которые нужны предыдущему релизу, пока возможен откат.
 
+Для вкладки «Замер» → «Ассистент» контейнер `assistant` получает `ASSISTANT_DB_URL` и секреты `assistant_db_password` и `assistant_admin_key` (compose передаёт их сам). Шлюз проксирует `/admin/api/assistant/**` в `/admin/**` ассистента; без `assistant_admin_key` API замера отвечает 503, а чат продолжает работать. Таблица `assistant_eval_questions` создаётся миграцией при первом обращении, вопросы импортируются кнопкой в консоли (до 100 вопросов из образа).
+
 ### Действующий сервер: обновление скриптов и применение внутренних TLS/Identity
 
 1. На ВМ остановите только таймер `mytpu-update.timer`, дождитесь завершения уже запущенного `mytpu-update.service` (не прерывайте деплой). Убедитесь, что никто не запускает ручное обновление. Сохраните копии текущего обновлятора, библиотеки, `server.env`, Caddy и файлов состояния. Для работающего сервера замените только `/usr/local/bin/mytpu-update.sh` (0755) и три скрипта `checks.sh`, `release.sh`, `render-caddyfile.sh` в `/usr/local/lib/mytpu/` (0644) из одного проверенного коммита, владельцем root. Не запускайте установку с нуля и не меняйте текущий сайт, unit/drop-in, секреты и тома.
@@ -233,16 +235,31 @@ sudo docker compose -f /var/lib/mytpu/state/compose.yml --env-file /var/lib/mytp
 4. Пересоздайте `gateway` и `identity` после заполнения смонтированных конфигов. Обновлятор пропускает уже активный тег. Используйте активные `compose.yml` и `compose.env` в `/var/lib/mytpu/state` с `docker compose --profile identity up -d --no-deps --force-recreate gateway identity`.
 5. После проверки закрытого маршрута установите `academic.Caddyfile.example` как `/etc/mytpu/academic-routes/academic.caddy`. Передайте Caddy `MYTPU_ACADEMIC_CLIENT_KEY` штатным механизмом секретов площадки и проверьте итоговый конфиг. Включайте маршрут с заполненным ключом. Убедитесь, что шлюз принимает ключ системы, выпущенный только для подтверждённого адреса прокси. На входном прокси ограничьте частоту этих GET по адресу клиента. Запустите сквозную проверку двумя тестовыми студентами в вебе и Android.
 
-Схема настроек `tpu_academic_contract`. Значения ниже обозначают селекторы из **тестовой** фикстуры, их заменяют селекторами API ТПУ. Селектор `items` может быть пустой строкой для массива в корне. Поля расписания `start` и `end` содержат местную дату и время по Томску. В `attendance.statusValues` можно задать явное соответствие значениям `present` и `absent`. Для аттестации профиль должен давать `studentId` и номер `semester`, а для расписания — подтверждённый для пользователя фильтр `scheduleRequest`.
+Схема настроек `tpu_academic_contract`. Значения ниже обозначают селекторы из **тестовой** фикстуры, их заменяют селекторами API ТПУ. Селектор `items` может быть пустой строкой для массива в корне. Поля расписания `start` и `end` содержат местную дату и время по Томску. В `attendance.statusValues` можно задать явное соответствие значениям `present` и `absent`. Для аттестации профиль должен давать `studentId` и номер `semester`, а для расписания — подтверждённый для пользователя фильтр `scheduleRequest`. Селекторы расписания `building`, `teacher` и `kind` необязательны: без них поля пустые. В селекторе `teacher` звёздочка `*` перебирает массив, а значения склеиваются через «, ».
 
 ```json
 {
   "profile": {"ownerId": "/owner", "studentId": "/student", "semester": "/semester", "scheduleRequest": "/group"},
   "grades": {"items": "/data", "fields": {"subject": "/name", "score": "/points", "maxScore": "/limit"}},
   "attendance": {"items": "/data", "fields": {"date": "/day", "subject": "/name", "status": "/flag"}, "statusValues": {"P": "present", "A": "absent"}},
-  "schedule": {"items": "/data", "fields": {"start": "/begin", "end": "/finish", "subject": "/name", "room": "/room"}}
+  "schedule": {"items": "/data", "fields": {"start": "/begin", "end": "/finish", "subject": "/name", "room": "/room",
+                                              "building": "/building", "teacher": "/teacher", "kind": "/kind"}}
 }
 ```
+
+Для живого расписания ТПУ `/rasp/event` поля контракта выглядят так (селекторы сняты с ответа 16.12.2026; `place` бывает `null`, `lichnost` и `tip` могут отсутствовать):
+
+```json
+{
+  "schedule": {
+    "path": "/rasp/event", "optionalRoom": true, "items": "/event",
+    "fields": {"start": "/start", "end": "/end", "subject": "/disciplina/0/full_name", "room": "/place/nomer",
+               "building": "/place/korpus", "teacher": "/lichnost/*/title", "kind": "/tip/full_name"}
+  }
+}
+```
+
+На стенде добавьте эти три селектора в `/etc/mytpu/academic-gateway/credentials/tpu_academic_contract` и пересоздайте `gateway`. Без них корпус, преподаватель и вид занятия останутся пустыми.
 
 ### API авторизации (необязательно)
 

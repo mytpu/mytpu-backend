@@ -35,7 +35,7 @@ public class CatalogAdminController {
 
     public record ToolView(String name, String scope, String kind, String sensitivity, String description, boolean enabled,
                            long cacheTtlSeconds, long timeoutMs, int ratePerMinute, ToolLimits.Override override,
-                           List<FieldView> fields) {
+                           List<FieldView> fields, List<FieldView> outputFields) {
     }
 
     /** Личное поле ответа, которое можно выключить у ключа (шаг 7а). */
@@ -155,6 +155,8 @@ public class CatalogAdminController {
         return new ToolView(d.name(), d.scope(), d.kind().name().toLowerCase(), d.sensitivity().name().toLowerCase(),
                 description, control.toolEnabled(d.name()), seconds(limits.cacheTtl(d)), limits.timeout(d).toMillis(),
                 limits.ratePerMinute(d), override, describedFields.of(d).stream()
+                        .map(f -> new FieldView(f.name(), f.sensitivity().name().toLowerCase())).toList(),
+                describedFields.allOf(d).stream()
                         .map(f -> new FieldView(f.name(), f.sensitivity().name().toLowerCase())).toList());
     }
 

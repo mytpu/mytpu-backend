@@ -133,12 +133,24 @@ export class DocumentsPage implements OnInit {
     });
   }
 
-  sourceName(sourceId: number): string {
-    switch (sourceId) {
+  sourceName(doc: DocumentRow): string {
+    const host = this.hostOf(doc.url);
+    if (host) return host;
+    switch (doc.sourceId) {
       case 1: return 'tpu.ru';
       case 2: return this.i18n.t('rag.documents.sourceBaseTpu');
       default: return this.i18n.t('rag.documents.sourceConsole');
     }
+  }
+
+  private hostOf(url: string): string | null {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return parsed.hostname;
+    } catch {
+      // Загруженный файл без URL: подпись источника остаётся прежней.
+    }
+    return null;
   }
 
   formatShortDate(iso?: string): string {

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.HtmlUtils;
 
 @RestController
 @Profile("mock")
@@ -36,7 +37,7 @@ class MockOAuthController {
                   <button name="account" value="demo-student-2">Войти вторым тестовым студентом</button>
                   <button name="cancel" value="true">Отмена</button>
                 </form></html>
-                """.formatted(state));
+                """.formatted(HtmlUtils.htmlEscape(state)));
     }
 
     @PostMapping("/api/auth/mock")

@@ -40,7 +40,7 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES — адрес шлюза сети edge в server.env}
     # /api/ai/* открыт наружу через Caddy: без ключа клиента (заголовок X-Assistant-Key) любой тратил бы квоту модели.
     # Файл создаёт up.sh; пустой файл выключил бы проверку — up.sh этого не допускает.
-    secrets: [ml_api_key, assistant_client_key, assistant_gateway_key]
+    secrets: [ml_api_key, assistant_client_key, assistant_gateway_key, assistant_db_password, assistant_admin_key]
 
 secrets:
   assistant_client_key: {file: ./secrets/assistant_client_key}

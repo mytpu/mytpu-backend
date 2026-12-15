@@ -64,3 +64,8 @@ mytpu:
       username: ${ASSISTANT_DB_USER:assistant}
       password: ${assistant_db_password:}
       retention: 30d
+    eval:
+      # Вопросы замера в БД assistant; пустой адрес — API замера отвечает 503, чат работает
+      url: ${ASSISTANT_DB_URL:}
+      username: ${ASSISTANT_DB_USER:assistant}
+      password: ${assistant_db_password:}

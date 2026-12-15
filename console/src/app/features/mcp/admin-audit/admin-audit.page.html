@@ -1,12 +1,23 @@
 <div class="admin-audit-page">
   <div class="filters-bar">
-    <app-select
-      size="sm"
-      icon="calendar"
-      [options]="periodOptions"
-      [value]="periodFilter()"
-      (valueChange)="onPeriodChange($event)"
+    <app-date-range
+      [from]="rangeFrom()"
+      [to]="rangeTo()"
+      [ariaLabel]="'mcp.adminAudit.rangeLabel' | t"
+      (rangeChange)="onRangeChange($event)"
     />
+    <div class="period-presets" role="group" [attr.aria-label]="'mcp.adminAudit.rangeLabel' | t">
+      @for (preset of periodPresets; track preset.value) {
+        <button
+          type="button"
+          class="preset-btn"
+          [class.active]="activePeriod() === preset.value"
+          (click)="onPreset(preset.value)"
+        >
+          {{ preset.labelKey | t }}
+        </button>
+      }
+    </div>
     <app-select
       size="sm"
       icon="user"
@@ -22,6 +33,9 @@
       (valueChange)="onTypeChange($event)"
     />
   </div>
+  @if (rangeError()) {
+    <div class="range-error" role="alert" animate.enter="m-reveal-enter">{{ rangeError()! | t }}</div>
+  }
 
   @if (loading()) {
     <app-skeleton height="480px" radius="16px" />

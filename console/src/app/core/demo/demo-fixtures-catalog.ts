@@ -34,12 +34,12 @@ export const INITIAL_CATALOG: IntegrationCatalogView[] = [
   {
     integration: {
       id: 'docs',
-      title: 'База документов и регламентов ТПУ',
+      title: 'База знаний ТПУ',
       scopes: [
         {
           name: 'docs.read',
-          title: 'Документы ТПУ (чтение)',
-          description: 'Семантический поиск по нормативным документам и регламентам ТПУ',
+          title: 'База знаний ТПУ (чтение)',
+          description: 'Поиск по общей базе знаний ТПУ: help.tpu.ru, tpu.ru, devdocs.tpu.ru',
         },
       ],
       enabled: true,
@@ -53,11 +53,75 @@ export const INITIAL_CATALOG: IntegrationCatalogView[] = [
         scope: 'docs.read',
         kind: 'read',
         sensitivity: 'public',
-        description: 'Гибридный семантический поиск по базе знаний ТПУ',
+        description: 'Гибридный семантический поиск по общей базе знаний ТПУ',
         enabled: true,
         cacheTtlSeconds: 120,
         timeoutMs: 4000,
         ratePerMinute: 40,
+      },
+    ],
+  },
+  {
+    integration: {
+      id: 'academic',
+      title: 'Свои учебные данные',
+      scopes: [
+        {
+          name: 'academic.read',
+          title: 'Свои учебные данные',
+          description: 'Оценки и пропуски',
+        },
+      ],
+      enabled: true,
+      health: { status: 'UP' },
+      missingSecrets: [],
+      tools: [],
+    },
+    tools: [],
+  },
+  {
+    integration: {
+      id: 'connectors',
+      title: 'Коннекторы из консоли',
+      scopes: [],
+      enabled: true,
+      health: { status: 'UP' },
+      missingSecrets: [],
+      tools: [],
+    },
+    tools: [],
+  },
+  {
+    integration: {
+      id: 'auth',
+      title: 'API авторизации ТПУ',
+      scopes: [
+        {
+          name: 'auth.read',
+          title: 'Профиль пользователя (чтение)',
+          description: 'Данные вошедшего в ТПУ пользователя',
+        },
+      ],
+      enabled: true,
+      health: { status: 'UP' },
+      missingSecrets: [],
+      tools: ['auth_user'],
+    },
+    tools: [
+      {
+        name: 'auth_user',
+        scope: 'auth.read',
+        kind: 'read',
+        sensitivity: 'personal',
+        description: 'Профиль вошедшего через ТПУ пользователя',
+        enabled: true,
+        cacheTtlSeconds: 0,
+        timeoutMs: 3000,
+        ratePerMinute: 30,
+        fields: [
+          { name: 'fullName', sensitivity: 'personal' },
+          { name: 'email', sensitivity: 'sensitive' },
+        ],
       },
     ],
   },
