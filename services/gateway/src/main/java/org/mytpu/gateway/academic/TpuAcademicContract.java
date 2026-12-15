@@ -21,6 +21,7 @@ final class TpuAcademicContract {
             "grades", List.of("subject", "score", "maxScore"),
             "attendance", List.of("date", "subject", "status"),
             "schedule", List.of("start", "end", "subject", "room"));
+    private static final List<String> OPTIONAL_SCHEDULE_FIELDS = List.of("building", "teacher", "kind");
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final Pattern SAFE_PATH = Pattern.compile("^/[A-Za-z0-9/_-]+$");
 
@@ -51,6 +52,12 @@ final class TpuAcademicContract {
             }
             pointer(scheduleSection, "items");
             FIELDS.get("schedule").forEach(field -> pointer(scheduleSection.path("fields"), field));
+            for (String field : OPTIONAL_SCHEDULE_FIELDS) {
+                var opt = scheduleSection.path("fields").path(field);
+                if (!opt.isMissingNode() && !opt.isNull()) {
+                    pointer(scheduleSection.path("fields"), field);
+                }
+            }
 
             var gradesSection = this.config.path("grades");
             this.gradesMode = mode(gradesSection, "fields", "tpu_checkpoints");
@@ -127,7 +134,19 @@ final class TpuAcademicContract {
                 projected.set(field, value);
             }
             try {
-                if ("schedule".equals(resource)) normalizeSchedule(projected);
+                if ("schedule".equals(resource)) {
+                    var fields = section.path("fields");
+                    for (String optional : OPTIONAL_SCHEDULE_FIELDS) {
+                        var ptrNode = fields.path(optional);
+                        if (ptrNode.isMissingNode() || ptrNode.isNull()) continue;
+                        var value = item.at(pointer(fields, optional));
+                        if (value.isMissingNode() || value.isNull()) continue;
+                        String text = value.isString() || value.isIntegralNumber() ? value.asText().strip() : "";
+                        if (text.length() > 512) throw AcademicJsonTransport.unavailable();
+                        if (!text.isBlank()) projected.put(optional, text);
+                    }
+                    normalizeSchedule(projected);
+                }
                 if ("attendance".equals(resource)) normalizeAttendance(section, projected);
                 AcademicFixtureSchema.validateRow(resource, projected);
             } catch (IllegalStateException | DateTimeParseException failure) {
