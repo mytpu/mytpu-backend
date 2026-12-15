@@ -5,7 +5,7 @@
 #        --source-sha 742d583... --gateway ghcr.io/...@sha256:... --rag ... --assistant ...
 set -euo pipefail
 
-OUT="" VERSION="" SOURCE_SHA="" GW="" RAG="" AS="" IDENTITY=""
+OUT="" VERSION="" SOURCE_SHA="" FRONTEND_SHA="" GW="" RAG="" AS="" IDENTITY=""
 die() { echo "release-manifest: $*" >&2; exit 2; }
 
 while [ $# -gt 0 ]; do
@@ -13,6 +13,7 @@ while [ $# -gt 0 ]; do
         --out) OUT="$2"; shift 2 ;;
         --version) VERSION="$2"; shift 2 ;;
         --source-sha) SOURCE_SHA="$2"; shift 2 ;;
+        --frontend-sha) FRONTEND_SHA="$2"; shift 2 ;;
         --gateway) GW="$2"; shift 2 ;;
         --rag) RAG="$2"; shift 2 ;;
         --assistant) AS="$2"; shift 2 ;;
@@ -40,10 +41,10 @@ for name in compose.yml Caddyfile console.tar.gz 01-databases.sh; do
     [ -s "$OUT/$name" ] || die "нет файла $OUT/$name"
 done
 
-python3 - "$OUT" "$VERSION" "$SOURCE_SHA" "$GW" "$RAG" "$AS" "$IDENTITY" <<'PY'
+python3 - "$OUT" "$VERSION" "$SOURCE_SHA" "$FRONTEND_SHA" "$GW" "$RAG" "$AS" "$IDENTITY" <<'PY'
 import datetime, hashlib, json, os, sys
 
-out, version, source_sha, gateway, rag, assistant, identity = sys.argv[1:8]
+out, version, source_sha, frontend_sha, gateway, rag, assistant, identity = sys.argv[1:9]
 
 def sha256(name):
     digest = hashlib.sha256()
@@ -67,6 +68,8 @@ manifest = {
 }
 if os.path.isfile(os.path.join(out, "web.tar.gz")):
     manifest["web"] = {"file": "web.tar.gz", "sha256": sha256("web.tar.gz")}
+if frontend_sha:
+    manifest["frontend_sha"] = frontend_sha
 if identity:
     manifest["images"]["identity"] = identity
 with open(os.path.join(out, "release.json"), "w", encoding="utf-8") as handle:

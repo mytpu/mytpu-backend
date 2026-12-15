@@ -1,0 +1,53 @@
+name: watch-frontend
+# Страховка автовыкладки веба: каждые 15 минут сверяет main в mytpu/frontend с frontend_sha последнего релиза.
+# Если фронтенд обновился без мгновенного триггера из mytpu/frontend — запускает release-tpu.yml на main.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: watch-frontend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main' && github.ref_protected
+    steps:
+      - name: Проверить изменения в mytpu/frontend
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          active="$(gh run list --repo "${{ github.repository }}" --workflow=release-tpu.yml --branch main --limit 5 --json status \
+            --jq '[.[] | select(.status == "in_progress" or .status == "queued" or .status == "waiting")] | length')"
+          if [ "${active:-0}" -gt 0 ]; then
+            echo "release-tpu.yml уже выполняется или в очереди — пропускаем."
+            exit 0
+          fi
+
+          web_sha="$(git ls-remote https://github.com/mytpu/frontend.git refs/heads/main | awk '{print $1}')"
+          [ -n "$web_sha" ] || { echo "Не удалось получить HEAD ветки main из mytpu/frontend"; exit 1; }
+
+          rel_tag="$(gh release list --repo "${{ github.repository }}" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          released_sha=""
+          if [ -n "$rel_tag" ]; then
+            tmp="$(mktemp -d)"
+            if gh release download "$rel_tag" --repo "${{ github.repository }}" --pattern release.json -D "$tmp" >/dev/null 2>&1; then
+              released_sha="$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d.get("frontend_sha", ""))' "$tmp/release.json")"
+            fi
+            rm -rf "$tmp"
+          fi
+
+          echo "frontend main=$web_sha; latest release ($rel_tag) frontend_sha=${released_sha:-<нет>}"
+          if [ "$web_sha" = "$released_sha" ]; then
+            echo "Фронтенд не менялся с последнего релиза."
+            exit 0
+          fi
+
+          echo "Обнаружен новый коммит фронтенда ($web_sha) — запускаем release-tpu.yml"
+          gh workflow run release-tpu.yml --repo "${{ github.repository }}" --ref main
