@@ -48,8 +48,13 @@ final class AcademicFixtureSchema {
         try {
             switch (resource) {
                 case "schedule" -> {
-                    require(fields(row, "dayOfWeek", "start", "end", "subject", "room")
-                            && text(row, "dayOfWeek") && text(row, "start") && text(row, "end") && text(row, "room"), resource);
+                    Set<String> allowed = Set.of("dayOfWeek", "start", "end", "subject", "room",
+                            "building", "teacher", "kind");
+                    Set<String> required = Set.of("dayOfWeek", "start", "end", "subject", "room");
+                    for (String key : row.propertyNames()) {
+                        require(allowed.contains(key) && text(row, key), resource);
+                    }
+                    require(required.stream().allMatch(row::has), resource);
                     DayOfWeek.valueOf(row.path("dayOfWeek").asText());
                     String start = row.path("start").asText();
                     String end = row.path("end").asText();
