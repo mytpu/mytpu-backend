@@ -3,6 +3,7 @@ import { DemoDb } from './demo-db';
 import { DemoMcpStore } from './demo-mcp-store';
 import { DemoMcpRoutes } from './demo-mcp-routes';
 import { DemoConnectorsRoutes } from './demo-connectors-routes';
+import { DemoAssistantRoutes } from './demo-assistant-routes';
 import { DemoRagRoutes } from './demo-rag-routes';
 
 export interface RouteResult {
@@ -15,6 +16,7 @@ export class DemoRoutes {
   private readonly mcpRoutes = new DemoMcpRoutes(this.mcpStore);
   private readonly connectorsRoutes = new DemoConnectorsRoutes();
   private readonly ragRoutes = new DemoRagRoutes();
+  private readonly assistantRoutes = new DemoAssistantRoutes();
 
   constructor(private readonly db: DemoDb) {}
 
@@ -37,6 +39,11 @@ export class DemoRoutes {
     const ragRes = this.ragRoutes.handle(req, path, method, getParam);
     if (ragRes) {
       return ragRes;
+    }
+
+    const assistantRes = this.assistantRoutes.handle(req, path, method);
+    if (assistantRes) {
+      return assistantRes;
     }
 
     if (path === '/admin/api/me' && method === 'GET') {

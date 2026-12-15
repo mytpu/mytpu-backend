@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, WritableSignal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TPipe } from '../../../core/i18n/t.pipe';
 import { SessionStore } from '../../../core/session/session.store';
@@ -48,6 +48,9 @@ export class IntegrationsPage implements OnInit {
   readonly selectedTool = signal<ToolView | null>(null);
   readonly selectedIntegration = signal<IntegrationView['integration'] | null>(null);
   readonly savingLimits = signal<boolean>(false);
+  readonly busyIntegrations = signal<ReadonlySet<string>>(new Set<string>());
+  readonly busyTools = signal<ReadonlySet<string>>(new Set<string>());
+  readonly toggleError = signal<string | null>(null);
 
   readonly pendingDisable = signal<PendingDisable | null>(null);
   readonly submittingDisable = signal<boolean>(false);
@@ -109,39 +112,70 @@ export class IntegrationsPage implements OnInit {
   }
 
   onIntegToggle(event: { integration: IntegrationView['integration']; enabled: boolean }): void {
-    if (event.enabled) {
-      this.api.updateIntegrationState(event.integration.id, { enabled: true }).subscribe({
-        next: (updated) => this.replaceIntegration(updated),
-      });
-    } else {
+    const id = event.integration.id;
+    if (this.busyIntegrations().has(id)) return;
+    if (!event.enabled) {
       this.pendingDisable.set({ type: 'integration', id: event.integration.id, name: event.integration.title });
+      return;
     }
+    this.toggleError.set(null);
+    this.markBusy(this.busyIntegrations, id, true);
+    this.api.updateIntegrationState(id, { enabled: true }).subscribe({
+      next: (updated) => {
+        this.replaceIntegration(updated);
+        this.markBusy(this.busyIntegrations, id, false);
+      },
+      error: () => {
+        this.markBusy(this.busyIntegrations, id, false);
+        this.toggleError.set(event.integration.title);
+      },
+    });
   }
 
   onToolToggle(event: { tool: ToolView; enabled: boolean }): void {
-    if (event.enabled) {
-      this.api.updateToolState(event.tool.name, { enabled: true }).subscribe({
-        next: (updated) => this.replaceTool(updated),
-      });
-    } else {
+    const name = event.tool.name;
+    if (this.busyTools().has(name)) return;
+    if (!event.enabled) {
       this.pendingDisable.set({ type: 'tool', id: event.tool.name, name: event.tool.name });
+      return;
     }
+    this.toggleError.set(null);
+    this.markBusy(this.busyTools, name, true);
+    this.api.updateToolState(name, { enabled: true }).subscribe({
+      next: (updated) => {
+        this.replaceTool(updated);
+        this.markBusy(this.busyTools, name, false);
+      },
+      error: () => {
+        this.markBusy(this.busyTools, name, false);
+        this.toggleError.set(event.tool.name);
+      },
+    });
   }
 
   confirmDisable(reason: string): void {
     const p = this.pendingDisable();
     if (!p) return;
+    this.toggleError.set(null);
     this.submittingDisable.set(true);
     this.setEnabled(p.type, p.id, false, reason, () => {
       this.submittingDisable.set(false);
       this.pendingDisable.set(null);
       this.disabledToastItem.set({ name: p.name, type: p.type, id: p.id });
-    }, () => this.submittingDisable.set(false));
+    }, () => {
+      this.submittingDisable.set(false);
+      this.pendingDisable.set(null);
+      this.toggleError.set(p.name);
+    });
   }
 
   undoDisable(): void {
     const item = this.disabledToastItem();
-    if (item) this.setEnabled(item.type, item.id, true, undefined, () => this.disabledToastItem.set(null));
+    if (item) {
+      this.toggleError.set(null);
+      this.setEnabled(item.type, item.id, true, undefined, () => this.disabledToastItem.set(null),
+        () => this.toggleError.set(item.name));
+    }
   }
 
   onSaveLimits(change: LimitsChange): void {
@@ -165,17 +199,28 @@ export class IntegrationsPage implements OnInit {
   private setEnabled(type: PendingDisable['type'], id: string, enabled: boolean, reason: string | undefined,
                      done: () => void, failed?: () => void): void {
     const body = reason === undefined ? { enabled } : { enabled, reason };
+    const busy = type === 'integration' ? this.busyIntegrations : this.busyTools;
+    this.markBusy(busy, id, true);
     if (type === 'integration') {
       this.api.updateIntegrationState(id, body).subscribe({
-        next: (updated) => { this.replaceIntegration(updated); done(); },
-        error: () => failed?.(),
+        next: (updated) => { this.replaceIntegration(updated); this.markBusy(busy, id, false); done(); },
+        error: () => { this.markBusy(busy, id, false); failed?.(); },
       });
     } else {
       this.api.updateToolState(id, body).subscribe({
-        next: (updated) => { this.replaceTool(updated); done(); },
-        error: () => failed?.(),
+        next: (updated) => { this.replaceTool(updated); this.markBusy(busy, id, false); done(); },
+        error: () => { this.markBusy(busy, id, false); failed?.(); },
       });
     }
+  }
+
+  private markBusy(target: WritableSignal<ReadonlySet<string>>, id: string, busy: boolean): void {
+    target.update((set) => {
+      const next = new Set(set);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
   private replaceIntegration(updated: IntegrationView): void {

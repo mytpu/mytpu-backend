@@ -1,7 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiClient } from '../../../core/api/api';
-import { EvalQuestionItem, EvalRunItem } from './eval.model';
+import {
+  AssistantEvalImportResult,
+  AssistantEvalQuestionsResponse,
+  EvalQuestionItem,
+  EvalRunItem,
+} from './eval.model';
 
 @Injectable({
   providedIn: 'root',
@@ -31,5 +36,13 @@ export class EvalApi {
 
   startRun(): Observable<{ id: number; report: unknown }> {
     return this.client.post<{ id: number; report: unknown }>('/rag/eval/runs', {});
+  }
+
+  getAssistantQuestions(): Observable<AssistantEvalQuestionsResponse> {
+    return this.client.get<AssistantEvalQuestionsResponse>('/assistant/eval/questions');
+  }
+
+  importAssistantQuestions(): Observable<AssistantEvalImportResult> {
+    return this.client.post<AssistantEvalImportResult>('/assistant/eval/questions/import', {});
   }
 }

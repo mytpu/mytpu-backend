@@ -72,13 +72,16 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--green-soft);
-  color: var(--green-icon);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
+.integration-icon.tone-blue { background: var(--source-blue-soft); color: var(--source-blue); }
+.integration-icon.tone-green { background: var(--source-green-soft); color: var(--source-green); }
+.integration-icon.tone-orange { background: var(--source-orange-soft); color: var(--source-orange); }
+.integration-icon.tone-violet { background: var(--source-violet-soft); color: var(--source-violet); }
+.integration-icon.tone-grey { background: var(--source-grey-soft); color: var(--source-grey); }
 .integration-info {
   display: flex;
   flex-direction: column;

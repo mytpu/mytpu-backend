@@ -18,13 +18,15 @@ export interface DemoEvalRun { id: number; at: string; questions: number; hit3: 
 export interface DemoMiss { query: string; count: number; examples: string[]; lastAt: string; }
 
 export const INITIAL_SOURCES: DemoSource[] = [
-  { id: 1, kind: 'site', title: 'Сайт tpu.ru', address: 'https://tpu.ru', enabled: true, documents: 92, chunks: 1362, fileSize: null, lastJob: 'done', createdAt: '2026-09-01T08:00:00Z' },
-  { id: 2, kind: 'base', title: 'Базы ТПУ', address: 'upload/tpu-db-dump.zip', enabled: true, documents: 32, chunks: 410, fileSize: 18450000, lastJob: 'done', createdAt: '2026-09-15T10:00:00Z' },
+  { id: 1, kind: 'site', title: 'Сайт tpu.ru', address: 'https://tpu.ru', enabled: true, documents: 92, chunks: 1362, fileSize: 35000, lastJob: 'done', createdAt: '2026-09-01T08:00:00Z' },
+  { id: 2, kind: 'dataset', title: 'Стартовый корпус', address: 'dataset', enabled: true, documents: 32, chunks: 410, fileSize: null, lastJob: 'done', createdAt: '2026-09-15T10:00:00Z' },
   { id: 3, kind: 'console', title: 'Загрузки из консоли', address: 'upload/polozhenie-stipendii-2026.pdf', enabled: true, documents: 2, chunks: 40, fileSize: 2450000, lastJob: 'done', createdAt: '2026-10-29T14:05:00Z' },
 ];
 
 const BASE_DOC_SPECS = [
   { title: 'Положение о стипендиях 2026', url: 'upload:3/polozhenie-stipendii-2026.pdf', sId: 3, sec: 6, ch: 38, red: 4 },
+  { title: 'Как пользоваться справкой help.tpu.ru', url: 'https://help.tpu.ru/articles/help-center', sId: 1, sec: 2, ch: 5, red: 0 },
+  { title: 'Документация API университета', url: 'https://devdocs.tpu.ru/api', sId: 1, sec: 3, ch: 8, red: 0 },
   { title: 'Государственная академическая стипендия', url: 'https://tpu.ru/university/stipendii/academic', sId: 1, sec: 3, ch: 9, red: 0 },
   { title: 'Повышенная стипендия за научную деятельность', url: 'https://tpu.ru/university/stipendii/science', sId: 1, sec: 5, ch: 17, red: 2 },
   { title: 'Социальная стипендия: документы', url: 'https://tpu.ru/university/stipendii/social', sId: 1, sec: 2, ch: 6, red: 0, off: true },

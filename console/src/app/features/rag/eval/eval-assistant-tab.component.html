@@ -1,0 +1,98 @@
+<div class="eval-page">
+  <div class="header-row">
+    <div class="title-group">
+      <span class="meta">{{ 'rag.eval.assistant.meta' | t: { count: total() } }}</span>
+    </div>
+    <div class="header-actions">
+      <app-button
+        kind="quiet"
+        icon="refresh"
+        [disabled]="!sessionStore.canChange() || importing()"
+        [disabledTitle]="!sessionStore.canChange()
+          ? ('rag.common.readOnlyHint' | t)
+          : ('rag.eval.assistant.importing' | t)"
+        (btnClick)="importQuestions()"
+      >
+        {{ (importing() ? 'rag.eval.assistant.importing' : 'rag.eval.assistant.btnImport') | t }}
+      </app-button>
+    </div>
+  </div>
+
+  @if (notice()) {
+    <div class="action-banner is-notice" role="status" animate.enter="m-reveal-enter">{{ notice() }}</div>
+  }
+  @if (error() && questions().length > 0) {
+    <div class="action-banner is-error" role="alert" animate.enter="m-reveal-enter">{{ error() }}</div>
+  }
+
+  @if (loading() && questions().length === 0) {
+    <app-skeleton height="420px" radius="var(--radius-card)" />
+  } @else if (error() && questions().length === 0) {
+    <app-empty-state
+      icon="alert"
+      [title]="'rag.common.error' | t"
+      [description]="error()!"
+      [actionText]="'rag.common.retry' | t"
+      (action)="reload()"
+    />
+  } @else if (questions().length === 0) {
+    <app-empty-state
+      icon="list"
+      [title]="'rag.eval.assistant.emptyTitle' | t"
+      [description]="'rag.eval.assistant.emptyDesc' | t"
+    />
+  } @else {
+    <app-card [label]="'rag.eval.assistant.questionsTitle' | t: { count: questions().length }" icon="list">
+      <div class="table-wrap">
+        <table class="q-table">
+          <thead>
+            <tr>
+              <th>{{ 'rag.eval.assistant.colId' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colQuestion' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colIntent' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colTool' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colArgs' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colMustContain' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colSource' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colDirectOk' | t }}</th>
+              <th>{{ 'rag.eval.assistant.colTrap' | t }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (q of questions(); track q.id) {
+              <tr>
+                <td><span class="mono id-cell">{{ q.id }}</span></td>
+                <td><div class="q-text">{{ q.question }}</div></td>
+                <td><span class="cell">{{ q.intent || ('rag.common.dash' | t) }}</span></td>
+                <td><span class="cell mono">{{ q.tool || ('rag.common.dash' | t) }}</span></td>
+                <td><span class="cell mono small">{{ formatArgs(q.args) }}</span></td>
+                <td><span class="cell small">{{ formatFacts(q.mustContain) }}</span></td>
+                <td>
+                  @if (q.source) {
+                    <a class="source-link" [href]="q.source" [title]="q.source" target="_blank" rel="noopener noreferrer">
+                      {{ sourceHost(q.source) }}
+                    </a>
+                  } @else {
+                    <span class="cell">{{ 'rag.common.dash' | t }}</span>
+                  }
+                </td>
+                <td>
+                  <app-badge [kind]="q.directOk ? 'ok' : 'neutral'">
+                    {{ (q.directOk ? 'rag.eval.assistant.directYes' : 'rag.eval.assistant.directNo') | t }}
+                  </app-badge>
+                </td>
+                <td>
+                  @if (q.trap) {
+                    <app-badge kind="warn">{{ q.trap }}</app-badge>
+                  } @else {
+                    <span class="cell">{{ 'rag.common.dash' | t }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-card>
+  }
+</div>

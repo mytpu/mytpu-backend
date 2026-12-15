@@ -57,6 +57,17 @@ class ClientKeyFilterTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void leavesAdminApiToAssistantAdminKeyFilter() throws Exception {
+        var filter = new ClientKeyFilter("fixture", "", "", true, errors, json);
+        var admin = new MockHttpServletRequest("GET", "/admin/eval/questions");
+        assertThat(passes(filter, admin)).isTrue();
+
+        // Похожий путь, но не /admin/** — по-прежнему нужен ключ клиента чата
+        var other = new MockHttpServletRequest("GET", "/administer");
+        assertThat(passes(filter, other)).isFalse();
+    }
+
     private static boolean passes(ClientKeyFilter filter, MockHttpServletRequest request) throws Exception {
         var chain = new MockFilterChain();
         filter.doFilter(request, new MockHttpServletResponse(), chain);

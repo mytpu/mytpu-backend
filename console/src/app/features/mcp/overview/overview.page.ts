@@ -12,9 +12,10 @@ import { TPipe } from '../../../core/i18n/t.pipe';
 import { BadgeComponent } from '../../../ui/badge/badge.component';
 import { ButtonComponent } from '../../../ui/button/button.component';
 import { CardComponent } from '../../../ui/card/card.component';
-import { IconComponent } from '../../../ui/icon/icon.component';
+import { IconComponent, IconName } from '../../../ui/icon/icon.component';
 import { SkeletonComponent } from '../../../ui/skeleton/skeleton.component';
 import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.component';
+import { serviceAppearance, serviceToneClass } from '../../../ui/service-appearance';
 import { getOverviewResource } from './overview.api';
 import { LiveNumComponent } from './live-num.component';
 import { NowTileComponent } from './now-tile.component';
@@ -130,5 +131,13 @@ export class OverviewPage implements OnInit {
   toolCalls(toolName: string): string {
     const t = this.view()?.stats.tools.find((item) => item.tool === toolName);
     return t ? String(t.calls) : '—';
+  }
+
+  sourceIcon(id: string): IconName {
+    return serviceAppearance(id).icon;
+  }
+
+  sourceClass(id: string): string {
+    return serviceToneClass(id);
   }
 }

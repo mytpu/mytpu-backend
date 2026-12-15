@@ -1,4 +1,11 @@
 <div class="integrations-page">
+  @if (toggleError()) {
+    <div class="toggle-error" role="alert" animate.enter="m-reveal-enter" animate.leave="m-reveal-leave">
+      <app-icon name="alert" [size]="18" />
+      <span>{{ 'mcp.integrations.toggleError' | t: { name: toggleError()! } }}</span>
+    </div>
+  }
+
   <div class="search-bar">
     <div class="search-box">
       <app-icon name="search" [size]="18" class="search-icon" />
@@ -44,6 +51,8 @@
             [items]="filteredItems()"
             [selectedTool]="selectedTool()"
             [canChange]="canChange()"
+            [busyIntegrations]="busyIntegrations()"
+            [busyTools]="busyTools()"
             (toolSelect)="onToolSelect($event)"
             (integToggle)="onIntegToggle($event)"
             (toolToggle)="onToolToggle($event)"

@@ -138,6 +138,9 @@ export class DemoRagRoutes {
   private reindexSource(id: number): RouteResult {
     const s = this.sources.find((x) => x.id === id);
     if (!s) return { status: 404, body: { error: 'source_not_found' } };
+    if (s.fileSize === null) {
+      return { status: 400, body: { error: 'source_no_file', message: 'source_no_file' } };
+    }
     const jId = ++this.nextId;
     this.jobs.unshift({
       id: jId, sourceId: id, kind: 'reindex', status: 'running', title: s.title,

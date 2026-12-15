@@ -109,6 +109,7 @@ services:
     environment:
       SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/run/academic-gateway/
       RAG_URL: http://rag:8080
+      ASSISTANT_URL: http://assistant:8080
       SERVER_SSL_ENABLED: ${DEPLOY_GATEWAY_TLS:-false}
       SERVER_SSL_CERTIFICATE: file:/run/gateway-tls/fullchain.pem
       SERVER_SSL_CERTIFICATE_PRIVATE_KEY: file:/run/gateway-tls/privkey.pem
@@ -123,7 +124,7 @@ services:
       KEY_GEO_ENABLED: ${KEY_GEO_ENABLED:-true}
       # Живых данных в куче немного (кэш ограничен 32 МБ): потолок 40 % лимита
       JDK_JAVA_OPTIONS: "-XX:MaxRAMPercentage=40 ${DEPLOY_TRUSTSTORE_OPTIONS:-}"
-    secrets: [gateway_db_password, rag_internal_key, gateway_audit_key, connector_vault_key, rag_admin_key, key_alert_webhook]
+    secrets: [gateway_db_password, rag_internal_key, gateway_audit_key, connector_vault_key, rag_admin_key, assistant_admin_key, key_alert_webhook]
     volumes:
       - ${GEO_DB_HOST_DIR:?GEO_DB_HOST_DIR — каталог базы стран в server.env}:/geo:ro
       - ${MYTPU_CONFIG_DIR:-/etc/mytpu}/gateway-tls:/run/gateway-tls:ro
@@ -139,6 +140,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       rag: {condition: service_started}
+      assistant: {condition: service_started}
     mem_limit: 380m
     memswap_limit: 380m
     logging:
@@ -155,18 +157,21 @@ services:
       ML_CHAT_MODEL: ${ML_CHAT_MODEL:-tpu-assistant}
       # Инструменты — только через вход шлюза /chat/tools (ключ chat.service), не rag напрямую
       GATEWAY_URL: ${DEPLOY_ASSISTANT_GATEWAY_URL:-http://gateway-core:8080}
+      ASSISTANT_DB_URL: jdbc:postgresql://postgres:5432/assistant
       ASSISTANT_IDENTITY_URL: ${DEPLOY_ASSISTANT_IDENTITY_URL:-}
       ASSISTANT_SESSION_CLIENT_ORIGIN: ${DEPLOY_ASSISTANT_SESSION_ORIGIN:-}
       MYTPU_ASSISTANT_REQUIRE_CLIENT_AUTH: "true"
       JDK_JAVA_OPTIONS: ${DEPLOY_TRUSTSTORE_OPTIONS:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:?TRUSTED_PROXIES — адрес шлюза сети edge в server.env}
     # assistant_client_key — ключ клиента чата: /api/ai/* открыт наружу, без ключа любой тратил бы квоту модели
-    secrets: [ml_api_key, assistant_gateway_key, assistant_client_key]
+    secrets: [ml_api_key, assistant_gateway_key, assistant_client_key, assistant_db_password, assistant_admin_key]
     volumes:
       - ${DEPLOY_CA_DIR:-/var/lib/mytpu/gateway-ca}:/run/gateway-ca:ro
     tmpfs: ["/tmp:size=16m"]
     ports: ["127.0.0.1:8082:8080"]
-    networks: [edge, core]
+    networks: [edge, core, data]
+    depends_on:
+      postgres: {condition: service_healthy}
     mem_limit: 300m
     memswap_limit: 300m
     logging:
@@ -236,6 +241,7 @@ secrets:
   gateway_audit_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/gateway_audit_key"}
   connector_vault_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/connector_vault_key"}
   rag_admin_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/rag_admin_key"}
+  assistant_admin_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/assistant_admin_key"}
   ml_api_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/ml_api_key"}
   assistant_gateway_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/assistant_gateway_key"}
   assistant_client_key: {file: "${MYTPU_CONFIG_DIR:-/etc/mytpu}/secrets/assistant_client_key"}

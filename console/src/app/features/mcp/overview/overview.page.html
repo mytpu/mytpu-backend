@@ -83,8 +83,8 @@
           <div class="integrations-list">
             @for (item of data.integrations; track item.id; let last = $last) {
               <div class="integration-row" [class.border-b]="!last">
-                <div class="integration-icon">
-                  <app-icon name="plug" [size]="18" />
+                <div [class]="'integration-icon ' + sourceClass(item.id)">
+                  <app-icon [name]="sourceIcon(item.id)" [size]="18" />
                 </div>
                 <div class="integration-info">
                   <span class="integration-name">{{ item.title }}</span>

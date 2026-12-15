@@ -65,7 +65,7 @@ fi
 
 # Тестовые секреты: значения случайные, в стенд не попадают
 for name in pg_superuser_password gateway_db_password rag_db_password assistant_db_password \
-            rag_internal_key gateway_audit_key connector_vault_key rag_admin_key ml_api_key tpu_oauth_client_secret; do
+            rag_internal_key gateway_audit_key connector_vault_key rag_admin_key assistant_admin_key ml_api_key tpu_oauth_client_secret; do
     head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$CONFIG/secrets/$name"
 done
 : > "$CONFIG/secrets/assistant_gateway_key"   # без ключа chat.service инструменты помощника выключены
@@ -237,5 +237,21 @@ viewer_code="$(http_code "$BASE_URL/admin/api/rag/sources/files" \
     --config <(printf 'header = "Authorization: Bearer %s"\n' "$viewer_key") \
     -F "file=@$WORK/document.html;type=text/html")"
 [ "$viewer_code" = 403 ] || { echo "smoke-stack: запись с console.viewer вернула $viewer_code" >&2; exit 1; }
+
+assistant_questions="$(http_code "$BASE_URL/admin/api/assistant/eval/questions" \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$admin_key"))"
+[ "$assistant_questions" = 200 ] || { echo "smoke-stack: вопросы замера вернули $assistant_questions, ожидался 200" >&2; exit 1; }
+assistant_import="$(http_body "$BASE_URL/admin/api/assistant/eval/questions/import" -X POST \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$admin_key"))"
+[[ "$assistant_import" == *'"added":100'* && "$assistant_import" == *'"total":100'* ]] \
+    || { echo "smoke-stack: импорт вопросов замера вернул $assistant_import" >&2; exit 1; }
+assistant_repeat="$(http_body "$BASE_URL/admin/api/assistant/eval/questions/import" -X POST \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$admin_key"))"
+[[ "$assistant_repeat" == *'"added":0'* && "$assistant_repeat" == *'"total":100'* ]] \
+    || { echo "smoke-stack: повторный импорт вопросов вернул $assistant_repeat" >&2; exit 1; }
+assistant_viewer="$(http_code "$BASE_URL/admin/api/assistant/eval/questions/import" -X POST \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$viewer_key"))"
+[ "$assistant_viewer" = 403 ] || { echo "smoke-stack: импорт с console.viewer вернул $assistant_viewer" >&2; exit 1; }
+echo "ok: вопросы замера ассистента через прокси (импорт 100, повтор 0, viewer 403)"
 
 echo "smoke-stack: готовые контейнеры и маршруты в порядке"

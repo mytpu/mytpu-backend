@@ -3,13 +3,20 @@
     <app-button
       kind="quiet"
       icon="refresh"
-      [disabled]="!sessionStore.canChange()"
-      [disabledTitle]="'rag.common.readOnlyHint' | t"
+      [disabled]="!sessionStore.canChange() || reindexing()"
+      [disabledTitle]="reindexing() ? ('rag.sources.reindexAllBusy' | t) : ('rag.common.readOnlyHint' | t)"
       (btnClick)="reindexAll()"
     >
       {{ 'rag.sources.reindexAll' | t }}
     </app-button>
   </div>
+
+  @if (actionError()) {
+    <div class="action-banner is-error" role="alert" animate.enter="m-reveal-enter">{{ actionError() }}</div>
+  }
+  @if (actionNotice()) {
+    <div class="action-banner is-notice" role="status" animate.enter="m-reveal-enter">{{ actionNotice() }}</div>
+  }
 
   @if (loading() && sources().length === 0) {
     <div class="grid-content">
@@ -55,6 +62,9 @@
                     <div class="source-cell">
                       <span class="source-title">{{ src.title }}</span>
                       <span class="source-addr">{{ src.address }}</span>
+                      @if (!hasFile(src)) {
+                        <span class="source-note">{{ 'rag.sources.updatedByIngest' | t }}</span>
+                      }
                     </div>
                   </td>
                   <td>
@@ -64,16 +74,18 @@
                   <td>{{ formatShortDate(src.createdAt) }}</td>
                   <td>
                     <div class="actions-cell">
-                      <app-button
-                        kind="ghost"
-                        size="sm"
-                        icon="refresh"
-                        [disabled]="!sessionStore.canChange()"
-                        [disabledTitle]="'rag.common.readOnlyHint' | t"
-                        (btnClick)="reindexSource(src)"
-                      >
-                        {{ src.kind === 'site' ? ('rag.sources.actCrawlNow' | t) : ('rag.sources.actReindex' | t) }}
-                      </app-button>
+                      @if (hasFile(src)) {
+                        <app-button
+                          kind="ghost"
+                          size="sm"
+                          icon="refresh"
+                          [disabled]="!sessionStore.canChange() || reindexing()"
+                          [disabledTitle]="reindexing() ? ('rag.sources.reindexAllBusy' | t) : ('rag.common.readOnlyHint' | t)"
+                          (btnClick)="reindexSource(src)"
+                        >
+                          {{ src.kind === 'site' ? ('rag.sources.actCrawlNow' | t) : ('rag.sources.actReindex' | t) }}
+                        </app-button>
+                      }
                       <app-button
                         kind="ghost"
                         size="sm"
