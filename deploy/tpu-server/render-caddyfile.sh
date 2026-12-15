@@ -109,6 +109,10 @@ if [ "$identity_enabled" = true ]; then
     @web_files path /assets/* /models/* /draco/* /favicon.svg /.well-known/assetlinks.json
     handle @web_files {
         root * "$web_root"
+        @web_assets path /assets/*
+        header @web_assets Cache-Control "public, max-age=31536000, immutable"
+        @web_static path /models/* /draco/* /favicon.svg
+        header @web_static Cache-Control "public, max-age=86400"
         file_server
     }
 EOF

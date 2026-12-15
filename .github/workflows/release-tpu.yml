@@ -172,6 +172,7 @@ jobs:
           tar -czf dist/console.tar.gz -C console/dist/console/browser .
           if [ "$ARCH" = "amd64" ] && [ -s web-src/dist/index.html ]; then
             tar -czf dist/web.tar.gz -C web-src/dist .
+            git -C web-src rev-parse HEAD > dist/frontend.sha
           fi
 
       # Caddy нужен смоуку: версия закреплена, архив сверяется по контрольной сумме из релиза Caddy
@@ -258,21 +259,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Клонирование фронтенда для версии
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Загрузка проверенного комплекта выкладки
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          repository: mytpu/frontend
-          path: web-src
-          persist-credentials: false
+          name: tpu-deploy-files
+          path: dist
 
       - name: Версия релиза
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          web_sha="$(tr -d '\r\n' < dist/frontend.sha 2>/dev/null || true)"
+          rm -f dist/frontend.sha
+          echo "FRONTEND_SHA=$web_sha" >> "$GITHUB_ENV"
           base_tag="v$(git show -s --format=%cd --date=format:%Y%m%d "$GITHUB_SHA")-${GITHUB_SHA:0:7}"
           if [ "$(gh release view "$base_tag" --json isDraft --jq '.isDraft' 2>/dev/null || true)" = false ] \
-              && [ -d web-src/.git ]; then
-            web_sha="$(git -C web-src rev-parse HEAD)"
+              && [ -n "$web_sha" ]; then
             combined="$(printf '%s:%s' "$GITHUB_SHA" "$web_sha" | sha256sum | cut -c1-7)"
             echo "VERSION=v$(date -u +%Y%m%d)-$combined" >> "$GITHUB_ENV"
           else
@@ -284,12 +286,6 @@ jobs:
         with:
           pattern: digests-*
           path: verified
-
-      - name: Загрузка проверенного комплекта выкладки
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: tpu-deploy-files
-          path: dist
 
       - name: Логин в GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -329,6 +325,7 @@ jobs:
       - name: Манифест релиза
         run: |
           bash deploy/tpu-server/release-manifest.sh --out dist --version "$VERSION" --source-sha "$GITHUB_SHA" \
+            ${FRONTEND_SHA:+--frontend-sha "$FRONTEND_SHA"} \
             --gateway "$IMAGE_PREFIX/gateway@$(cat build/gateway.digest)" \
             --rag "$IMAGE_PREFIX/rag@$(cat build/rag.digest)" \
             --assistant "$IMAGE_PREFIX/assistant@$(cat build/assistant.digest)" \
