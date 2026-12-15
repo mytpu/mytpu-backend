@@ -3,6 +3,7 @@ package org.mytpu.gateway.academic;
 import java.util.List;
 
 import org.mytpu.gateway.runtime.Messages;
+import org.mytpu.tool.api.Sensitivity;
 import org.mytpu.tool.api.Integration;
 import org.mytpu.tool.api.ScopeInfo;
 import org.mytpu.tool.api.Tool;
@@ -43,5 +44,11 @@ class AcademicMockIntegration implements Integration {
     @Override
     public List<Tool<?, ?>> tools() {
         return List.of();
+    }
+
+    @Override
+    public List<FieldInfo> fields() {
+        return List.of(new FieldInfo("grades", Sensitivity.PERSONAL),
+                new FieldInfo("absences", Sensitivity.PERSONAL));
     }
 }

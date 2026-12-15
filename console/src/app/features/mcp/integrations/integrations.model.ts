@@ -45,6 +45,8 @@ export interface IntegrationStatus {
 export interface IntegrationView {
   integration: IntegrationStatus;
   tools: ToolView[];
+  /** Поля интеграции, не привязанные к отдельному инструменту (например, ресурсы учебных данных). */
+  outputFields?: FieldView[];
 }
 
 export interface StateChange {

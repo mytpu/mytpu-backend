@@ -5,7 +5,7 @@ import { BadgeComponent } from '../../../ui/badge/badge.component';
 import { IconComponent, IconName } from '../../../ui/icon/icon.component';
 import { serviceAppearance, serviceToneClass } from '../../../ui/service-appearance';
 import { ToggleComponent } from '../../../ui/toggle/toggle.component';
-import { IntegrationStatus } from './integrations.model';
+import { FieldView, IntegrationStatus } from './integrations.model';
 
 @Component({
   selector: 'app-integration-row',
@@ -32,6 +32,17 @@ import { IntegrationStatus } from './integrations.model';
       <div class="title-col">
         <span class="integ-title">{{ integration().title }}</span>
         <span class="integ-sub">{{ getDomain(integration().id) }}</span>
+        @if (outputFields().length) {
+          <div class="fields-row">
+            <span class="fields-label">{{ 'mcp.integrations.fieldsLabel' | t }}</span>
+            @for (field of outputFields(); track field.name) {
+              <span [class]="'field-chip sens-' + field.sensitivity">
+                <span class="field-name">{{ field.name }}</span>
+                <span class="field-sens">{{ sensitivityKey(field.sensitivity) | t }}</span>
+              </span>
+            }
+          </div>
+        }
       </div>
       <div class="chips-col">
         @if (busy()) {
@@ -115,6 +126,49 @@ import { IntegrationStatus } from './integrations.model';
       align-items: center;
       gap: var(--space-2);
     }
+    .fields-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 6px;
+      margin-top: 2px;
+    }
+    .fields-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .field-chip {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      padding: 1px 8px;
+      border: 1px solid var(--border-tile);
+      border-radius: var(--radius-pill);
+      background: var(--bg-tile);
+      line-height: 1.4;
+    }
+    .field-name {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .field-sens {
+      font-size: 10px;
+      color: var(--text-secondary);
+    }
+    .field-chip.sens-personal {
+      border-color: var(--warn-icon);
+    }
+    .field-chip.sens-personal .field-sens {
+      color: var(--warn-text);
+    }
+    .field-chip.sens-sensitive {
+      border-color: var(--danger-text);
+    }
+    .field-chip.sens-sensitive .field-sens {
+      color: var(--danger-text);
+    }
   `,
 })
 export class IntegrationRowComponent {
@@ -124,12 +178,17 @@ export class IntegrationRowComponent {
   readonly canChange = input<boolean>(true);
   readonly hasTools = input<boolean>(true);
   readonly busy = input<boolean>(false);
+  readonly outputFields = input<FieldView[]>([]);
 
   readonly toggleExpand = output<void>();
   readonly toggle = output<boolean>();
 
   busyLabel(): string {
     return this.integration().enabled ? 'mcp.integrations.disabling' : 'mcp.integrations.enabling';
+  }
+
+  sensitivityKey(sensitivity: string): string {
+    return `mcp.integrations.sensitivity.${sensitivity}`;
   }
 
   getSourceIcon(id: string): IconName {

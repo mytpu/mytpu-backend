@@ -12,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @Profile("academic-mock")
 class AcademicMockData {
-    static final List<String> RESOURCES = List.of("schedule", "attendance", "grades");
+    static final List<String> RESOURCES = List.of("schedule", "attendance", "grades", "absences");
 
     private final JsonNode fixtures;
 

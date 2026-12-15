@@ -3,6 +3,7 @@ package org.mytpu.gateway.admin;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.mytpu.gateway.access.ApiClient;
@@ -15,6 +16,7 @@ import org.mytpu.gateway.runtime.Messages;
 import org.mytpu.gateway.runtime.RegisteredTool;
 import org.mytpu.gateway.runtime.ToolLimits;
 import org.mytpu.gateway.runtime.ToolRegistry;
+import org.mytpu.tool.api.Integration;
 import org.mytpu.tool.api.ToolDescriptor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -42,7 +44,7 @@ public class CatalogAdminController {
     public record FieldView(String name, String sensitivity) {
     }
 
-    public record IntegrationView(IntegrationStatus integration, List<ToolView> tools) {
+    public record IntegrationView(IntegrationStatus integration, List<ToolView> tools, List<FieldView> outputFields) {
     }
 
     public record StateChange(Boolean enabled, String reason) {
@@ -78,10 +80,19 @@ public class CatalogAdminController {
     @GetMapping("/admin/api/catalog")
     public List<IntegrationView> catalog() {
         Map<String, ToolLimits.Override> overrides = limits.overrides();
+        Map<String, Integration> integrations = catalog.all().stream()
+                .collect(Collectors.toMap(Integration::id, integration -> integration));
         return catalog.status().stream().map(status -> new IntegrationView(status, registry.all().stream()
                 .filter(t -> t.integration().id().equals(status.id()))
                 .map(t -> tool(t, overrides.get(t.name())))
-                .toList())).toList();
+                .toList(), fieldViews(integrations.get(status.id())))).toList();
+    }
+
+    private static List<FieldView> fieldViews(Integration integration) {
+        if (integration == null) return List.of();
+        return integration.fields().stream()
+                .map(f -> new FieldView(f.name(), f.sensitivity().name().toLowerCase()))
+                .toList();
     }
 
     @PutMapping("/admin/api/integrations/{id}/state")

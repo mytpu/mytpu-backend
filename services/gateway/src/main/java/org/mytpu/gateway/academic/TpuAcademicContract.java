@@ -25,6 +25,7 @@ final class TpuAcademicContract {
     private static final Map<String, List<String>> FIELDS = Map.of(
             "grades", List.of("subject", "score", "maxScore"),
             "attendance", List.of("date", "subject", "status"),
+            "absences", List.of("subject", "absence", "absenceAll"),
             "schedule", SCHEDULE_FIELDS);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final Pattern SAFE_PATH = Pattern.compile("^/[A-Za-z0-9/_-]+$");
@@ -34,6 +35,7 @@ final class TpuAcademicContract {
     private final String schedulePath;
     private final String gradesMode;
     private final String attendanceMode;
+    private final String absencesMode;
     private final boolean optionalRoom;
     private final Map<String, Selector> scheduleSelectors;
 
@@ -82,6 +84,14 @@ final class TpuAcademicContract {
                 pointer(attendanceSection, "items");
                 FIELDS.get("attendance").forEach(field -> pointer(attendanceSection.path("fields"), field));
             }
+
+            var absencesSection = this.config.path("absences");
+            boolean present = !absencesSection.isMissingNode() && !absencesSection.isNull();
+            this.absencesMode = mode(absencesSection, present ? "fields" : "empty", "empty");
+            if ("fields".equals(this.absencesMode)) {
+                pointer(absencesSection, "items");
+                FIELDS.get("absences").forEach(field -> pointer(absencesSection.path("fields"), field));
+            }
         } catch (IllegalArgumentException | tools.jackson.core.JacksonException failure) {
             throw new IllegalStateException("Для academic-live требуется согласованный контракт TPU_ACADEMIC_CONTRACT");
         }
@@ -113,6 +123,9 @@ final class TpuAcademicContract {
     JsonNode items(String resource, JsonNode response) {
         var section = config.path(resource);
         if ("attendance".equals(resource) && "empty".equals(attendanceMode)) {
+            return JsonNodeFactory.instance.arrayNode();
+        }
+        if ("absences".equals(resource) && "empty".equals(absencesMode)) {
             return JsonNodeFactory.instance.arrayNode();
         }
         var items = response.at(pointer(section, "items"));

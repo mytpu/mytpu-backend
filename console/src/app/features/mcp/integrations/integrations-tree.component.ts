@@ -17,6 +17,7 @@ import { ToolRowComponent } from './tool-row.component';
             [canChange]="canChange()"
             [hasTools]="item.tools.length > 0"
             [busy]="busyIntegrations().has(item.integration.id)"
+            [outputFields]="item.outputFields ?? []"
             (toggleExpand)="toggleExpand(item)"
             (toggle)="onIntegToggle(item, $event)"
           />

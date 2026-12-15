@@ -139,6 +139,10 @@ class AcademicMockControllerTest {
         var attendance = (AcademicMockData.Answer) controller.read("attendance", mobile()).getBody();
         assertThat(attendance.items().isArray()).isTrue();
         assertThat(attendance.items().isEmpty()).isTrue();
+        var absences = (AcademicMockData.Answer) controller.read("absences", web).getBody();
+        assertThat(absences.items()).isEqualTo(json().readTree("""
+                [{"subject":"Математический анализ","absence":2,"absenceAll":4}]
+                """));
     }
 
     @Test
@@ -180,6 +184,9 @@ class AcademicMockControllerTest {
         assertThat(alice.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(alice.getContentAsString()).contains("\"score\":86").doesNotContain("\"score\":72");
         assertThat(boris.getContentAsString()).contains("\"score\":72").doesNotContain("\"score\":86");
+        var absences = mcpCall(WEB, "cli_demo", true, "{\"resource\":\"absences\"}", true);
+        assertThat(absences.getContentAsString()).contains("\"absence\":2", "\"absenceAll\":4")
+                .doesNotContain("\"score\"");
         assertThat(mcpCall(null, "cli_demo", true, "{\"resource\":\"grades\"}", false)
                 .getContentAsString()).contains("session_required");
         assertThat(mcpCall(MOBILE, "cli_other", true, "{\"resource\":\"grades\"}", false)
@@ -245,5 +252,9 @@ class AcademicMockControllerTest {
                 null, false, ApiClient.GeoPolicy.ANY, null);
         request.setAttribute(McpKeyFilter.CLIENT_ATTRIBUTE, caller);
         return request;
+    }
+
+    private static JsonMapper json() {
+        return JsonMapper.builder().build();
     }
 }
