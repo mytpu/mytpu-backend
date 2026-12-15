@@ -81,6 +81,7 @@ class TpuAcademicClientTest {
         assertThat(TpuAcademicClient.signature(Map.of("z", "2", "a", "1"), "secret"))
                 .isEqualTo("2d8e6150e2e24d68e7a9041885d6d716");
         var contract = new TpuAcademicContract(CONTRACT, json);
+        assertThat(contract.items("absences", json.readTree("{\"data\":[]}"))).isEqualTo(json.readTree("[]"));
         assertThat(contract.items("schedule", json.readTree("""
                 {"data":[{"begin":"2026-12-10 08:30:00","finish":"2026-12-10 10:05:00","name":"Математика","room":"310"}]}
                 """))).isEqualTo(json.readTree("""
@@ -96,6 +97,7 @@ class TpuAcademicClientTest {
                   "profile":{"ownerId":"/user_id","studyInfoPath":"/student/info-study","studentId":"/data/studies/0/id","semester":"/data/studies/0/study/current/semester"},
                   "grades":{"mode":"tpu_checkpoints","items":"/data","fields":{"subject":"/subject/name"},"checkpoints":"/checkpoints","checkpointScore":"/summary/score","checkpointLimit":"/summary/limit"},
                   "attendance":{"mode":"empty"},
+                  "absences":{"items":"/data","fields":{"subject":"/name","absence":"/absence","absenceAll":"/absence_all"}},
                   "schedule":{"path":"/rasp/event","optionalRoom":true,"items":"/event","fields":{
                     "start":"/start","end":"/end","subject":"/disciplina/0/full_name","room":"/place/nomer",
                     "building":"/place/korpus","teacher":"/lichnost/*/title","kind":"/tip/full_name"}}
@@ -134,9 +136,12 @@ class TpuAcademicClientTest {
         var absence = URI.create("https://api.tpu.ru/v2/client/student/attestation/absence"
                 + "?access_token=test-access&apiKey=test-app&semester=3&student_id=203904");
         when(transport.request(absence, "GET", Map.of())).thenReturn(json.readTree("""
-                {"data":[{"name":"Физика","absence":0}]}
+                {"data":[{"name":"Физика","absence":2,"absence_all":5}]}
                 """));
         assertThat(liveClient.read(request, "attendance", "registered-app").items()).isEqualTo(json.readTree("[]"));
+        assertThat(liveClient.read(request, "absences", "registered-app").items()).isEqualTo(json.readTree("""
+                [{"subject":"Физика","absence":2,"absenceAll":5}]
+                """));
 
         var rasp = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app");
         when(transport.request(rasp, "GET", Map.of())).thenReturn(json.readTree("""

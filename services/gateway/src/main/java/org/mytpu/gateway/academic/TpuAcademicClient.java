@@ -32,6 +32,7 @@ class TpuAcademicClient {
     private static final Map<String, String> PATHS = Map.of(
             "grades", "/client/student/attestation/journals",
             "attendance", "/client/student/attestation/absence",
+            "absences", "/client/student/attestation/absence",
             "schedule", "/client/rasp/event/list");
     private final String appKey;
     private final String signingKey;

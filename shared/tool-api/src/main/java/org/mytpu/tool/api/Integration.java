@@ -28,4 +28,13 @@ public interface Integration {
     }
 
     List<Tool<?, ?>> tools();
+
+    /** Поля ответа интеграции, не привязанные к отдельному инструменту: показываются в каталоге консоли. */
+    default List<FieldInfo> fields() {
+        return List.of();
+    }
+
+    /** Поле ответа для каталога: имя и класс данных. */
+    record FieldInfo(String name, Sensitivity sensitivity) {
+    }
 }

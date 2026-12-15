@@ -117,13 +117,17 @@ export const INITIAL_INTEGRATIONS: IntegrationView[] = [
     integration: {
       id: 'academic',
       title: 'Свои учебные данные',
-      scopes: [{ name: 'academic.read', title: 'Свои учебные данные', description: 'Оценки и пропуски' }],
+      scopes: [{ name: 'academic.read', title: 'Свои учебные данные', description: 'Личные учебные данные ТПУ' }],
       enabled: true,
       health: { status: 'UP' },
       missingSecrets: [],
       tools: [],
     },
     tools: [],
+    outputFields: [
+      { name: 'grades', sensitivity: 'personal' },
+      { name: 'absences', sensitivity: 'personal' },
+    ],
   },
   {
     integration: {

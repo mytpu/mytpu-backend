@@ -75,6 +75,13 @@ final class AcademicFixtureSchema {
                             && max.isIntegralNumber() && max.canConvertToInt()
                             && score.asInt() >= 0 && max.asInt() > 0 && score.asInt() <= max.asInt(), resource);
                 }
+                case "absences" -> {
+                    JsonNode absence = row.path("absence");
+                    JsonNode all = row.path("absenceAll");
+                    require(fields(row, "subject", "absence", "absenceAll")
+                            && absence.isIntegralNumber() && absence.canConvertToInt() && absence.asInt() >= 0
+                            && all.isIntegralNumber() && all.canConvertToInt() && all.asInt() >= 0, resource);
+                }
                 default -> throw new IllegalStateException("Неизвестный учебный ресурс");
             }
         } catch (IllegalArgumentException | DateTimeParseException failure) {

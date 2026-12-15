@@ -69,7 +69,7 @@ export const INITIAL_CATALOG: IntegrationCatalogView[] = [
         {
           name: 'academic.read',
           title: 'Свои учебные данные',
-          description: 'Оценки и пропуски',
+          description: 'Личные учебные данные ТПУ',
         },
       ],
       enabled: true,
