@@ -7,14 +7,17 @@
   </div>
 
   <app-audit-filters
-    [period]="period()"
+    [rangeFrom]="rangeFrom()"
+    [rangeTo]="rangeTo()"
+    [activePeriod]="activePeriod()"
     [clientFilter]="clientFilter()"
     [toolFilter]="toolFilter()"
     [segment]="segment()"
     [liveWatch]="liveWatch()"
     [clients]="availableClients()"
     [tools]="availableTools()"
-    (periodChange)="onPeriodChange($event)"
+    (rangeChange)="onRangeChange($event)"
+    (presetChange)="onPreset($event)"
     (clientChange)="onClientChange($event)"
     (toolChange)="onToolChange($event)"
     (segmentChange)="onSegmentChange($event)"

@@ -15,6 +15,7 @@ export class DocumentsApi {
     if (filter.q?.trim()) params = params.set('q', filter.q.trim());
     if (filter.source) params = params.set('source', filter.source);
     if (filter.status && filter.status !== 'all') params = params.set('status', filter.status);
+    if (filter.before) params = params.set('before', filter.before);
     if (filter.limit) params = params.set('limit', filter.limit);
     return this.client.get<DocumentRow[]>('/rag/documents', { params });
   }

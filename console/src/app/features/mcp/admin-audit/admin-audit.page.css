@@ -9,6 +9,19 @@
   gap: var(--space-4);
 }
 
+.top-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.export-error {
+  color: var(--danger-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .filters-bar {
   display: flex;
   align-items: center;

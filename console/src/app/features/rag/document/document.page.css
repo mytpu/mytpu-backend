@@ -4,6 +4,30 @@
   gap: var(--space-4);
 }
 
+.page-top {
+  display: flex;
+  align-items: center;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--green-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.back-btn:hover {
+  opacity: 0.8;
+}
+
 .header-row {
   display: flex;
   align-items: center;

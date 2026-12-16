@@ -1,4 +1,11 @@
 <div class="document-page">
+  <div class="page-top">
+    <button type="button" class="back-btn" (click)="goBack()">
+      <app-icon name="chevLeft" [size]="16" />
+      <span>{{ 'rag.document.back' | t }}</span>
+    </button>
+  </div>
+
   @if (loading() && !doc()) {
     <app-skeleton height="80px" radius="var(--radius-card)" />
     <div class="doc-grid">

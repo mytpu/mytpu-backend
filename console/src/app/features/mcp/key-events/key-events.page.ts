@@ -7,6 +7,8 @@ import { SkeletonComponent } from '../../../ui/skeleton/skeleton.component';
 import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.component';
 import { KeyView, ResumeRequest } from '../keys/keys.model';
 import { ResumeDialogComponent } from '../keys/resume-dialog.component';
+import { IssuedKey } from '../keys/keys.model';
+import { KeyCreatedDialogComponent } from '../key-created/key-created-dialog.component';
 import { KeyEventsApi } from './key-events.api';
 import { ExpiringKeyView, KeyEventView, mergeDecoyKeys } from './key-events.model';
 import { KeyEventsStatsComponent } from './key-events-stats.component';
@@ -14,6 +16,7 @@ import { KeyEventsAlarmComponent, SuspendedKeyInfo } from './key-events-alarm.co
 import { KeyEventsFeedComponent } from './key-events-feed.component';
 import { KeyEventsSidebarComponent } from './key-events-sidebar.component';
 import { AddDecoyMemberDialogComponent } from './add-decoy-member-dialog.component';
+import { CreateDecoyDialogComponent } from './create-decoy-dialog.component';
 
 @Component({
   selector: 'app-key-events-page',
@@ -22,6 +25,7 @@ import { AddDecoyMemberDialogComponent } from './add-decoy-member-dialog.compone
     TPipe, SkeletonComponent, EmptyStateComponent, KeyEventsStatsComponent,
     KeyEventsAlarmComponent, KeyEventsFeedComponent, KeyEventsSidebarComponent,
     ResumeDialogComponent, AddDecoyMemberDialogComponent,
+    KeyCreatedDialogComponent, CreateDecoyDialogComponent,
   ],
   templateUrl: './key-events.page.html',
   styleUrl: './key-events.page.css',
@@ -48,6 +52,10 @@ export class KeyEventsPage implements OnInit {
   readonly eventTypeFilter = signal<string>('all');
   readonly searchQuery = signal<string>('');
   readonly showAddMemberDialog = signal<boolean>(false);
+  readonly showCreateDecoyDialog = signal<boolean>(false);
+  readonly creatingDecoy = signal<boolean>(false);
+  readonly createdDecoy = signal<{ issued: IssuedKey; owner: string } | null>(null);
+  readonly actionError = signal<string | null>(null);
   readonly resumingKey = signal<{ id: string; owner: string } | null>(null);
 
   readonly canChange = computed(() => this.sessionStore.canChange());
@@ -167,6 +175,7 @@ export class KeyEventsPage implements OnInit {
     if (!decoyId || !this.canChange()) return;
     const next = [...this.decoyGroupMembers(), memberId];
     this.submitting.set(true);
+    this.actionError.set(null);
     this.api.updateDecoyGroup(decoyId, next).subscribe({
       next: (g) => {
         this.decoyGroupMembers.set(g.members);
@@ -174,6 +183,28 @@ export class KeyEventsPage implements OnInit {
         this.showAddMemberDialog.set(false);
       },
       error: () => this.submitting.set(false),
+    });
+  }
+
+  createDecoy(owner: string): void {
+    if (!this.canChange() || this.creatingDecoy()) return;
+    this.creatingDecoy.set(true);
+    this.actionError.set(null);
+    this.api.createDecoy(owner).subscribe({
+      next: (issued) => {
+        this.creatingDecoy.set(false);
+        this.showCreateDecoyDialog.set(false);
+        this.createdDecoy.set({ issued, owner });
+        this.api.getAllKeys().subscribe((keys) => {
+          this.allKeys.set(keys);
+          this.selectDecoy(issued.clientId);
+        });
+      },
+      error: () => {
+        this.creatingDecoy.set(false);
+        this.showCreateDecoyDialog.set(false);
+        this.actionError.set(this.i18n.t('mcp.events.errorCreateDecoy'));
+      },
     });
   }
 

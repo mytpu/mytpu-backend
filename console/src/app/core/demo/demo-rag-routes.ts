@@ -168,11 +168,14 @@ export class DemoRagRoutes {
     const q = getParam('q')?.toLowerCase()?.trim();
     const source = getParam('source') ? Number(getParam('source')) : null;
     const status = getParam('status');
-    let res = this.docs;
+    let res = [...this.docs].sort((a, b) => b.id - a.id);
     if (q) res = res.filter((d) => d.title.toLowerCase().includes(q) || d.url.toLowerCase().includes(q));
     if (source) res = res.filter((d) => d.sourceId === source);
     if (status) res = res.filter((d) => d.status === status);
-    return { status: 200, body: res };
+    const before = getParam('before') ? Number(getParam('before')) : null;
+    if (before) res = res.filter((d) => d.id < before);
+    const limit = Math.max(1, Math.min(200, Number(getParam('limit') || 50)));
+    return { status: 200, body: res.slice(0, limit) };
   }
 
   private getDoc(id: number): RouteResult {

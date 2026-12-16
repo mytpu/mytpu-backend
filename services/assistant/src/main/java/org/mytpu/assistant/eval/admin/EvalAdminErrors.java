@@ -24,4 +24,11 @@ public class EvalAdminErrors {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(errors.body("eval_unavailable"));
     }
+
+    @ExceptionHandler(EvalRunException.class)
+    public ResponseEntity<Map<String, String>> run(EvalRunException e) {
+        return ResponseEntity.status(e.status())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(errors.body(e.code()));
+    }
 }

@@ -91,6 +91,22 @@ public class JournalQueries {
                 rs.getString("before"), rs.getString("after"))).list();
     }
 
+    /** Все действия администратора по фильтру порциями (для CSV), не больше {@code max}. */
+    public void eachAdminAction(AdminFilter f, int max, Consumer<AdminRow> sink) {
+        Long before = f.beforeId();
+        int sent = 0;
+        while (sent < max) {
+            List<AdminRow> page = adminActions(new AdminFilter(f.from(), f.to(), f.actorId(), f.objectType(),
+                    f.objectId(), before), Math.min(1000, max - sent));
+            page.forEach(sink);
+            sent += page.size();
+            if (page.size() < 1000) {
+                return;
+            }
+            before = page.getLast().id();
+        }
+    }
+
     private static void optional(StringBuilder sql, List<Object[]> params, String condition, String name, Object value) {
         if (value != null && !(value instanceof String s && s.isBlank())) {
             sql.append(" AND ").append(condition);

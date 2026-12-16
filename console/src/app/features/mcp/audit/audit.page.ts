@@ -5,8 +5,10 @@ import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.compone
 import { SkeletonComponent } from '../../../ui/skeleton/skeleton.component';
 import { AuditApi } from './audit.api';
 import { CallRow } from './audit.model';
-import { AuditFiltersComponent, PeriodFilter, SegmentFilter } from './audit-filters.component';
+import { AuditFiltersComponent, SegmentFilter } from './audit-filters.component';
 import { AuditTableComponent } from './audit-table.component';
+import { DateRange } from '../../../ui/date-range/date-range.component';
+import { Period, rangeForPeriod } from '../admin-audit/admin-audit.period';
 
 @Component({
   selector: 'app-audit-page',
@@ -26,7 +28,9 @@ export class AuditPage implements OnInit {
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
 
-  readonly period = signal<PeriodFilter>('today');
+  readonly rangeFrom = signal<Date>(rangeForPeriod('today').from);
+  readonly rangeTo = signal<Date>(rangeForPeriod('today').to);
+  readonly activePeriod = signal<Period | null>('today');
   readonly clientFilter = signal<string>('');
   readonly toolFilter = signal<string>('');
   readonly segment = signal<SegmentFilter>('all');
@@ -69,11 +73,7 @@ export class AuditPage implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     this.api
-      .getCalls({
-        client: this.clientFilter() || undefined,
-        tool: this.toolFilter() || undefined,
-        limit: 100,
-      })
+      .getCalls(this.callFilters(100))
       .subscribe({
         next: (rows) => {
           this.knownIds = new Set(rows.map((r) => r.id));
@@ -90,11 +90,7 @@ export class AuditPage implements OnInit {
 
   private pollCalls(): void {
     this.api
-      .getCalls({
-        client: this.clientFilter() || undefined,
-        tool: this.toolFilter() || undefined,
-        limit: 100,
-      })
+      .getCalls(this.callFilters(100))
       .subscribe({
         next: (rows) => {
           const freshIds: number[] = [];
@@ -127,7 +123,14 @@ export class AuditPage implements OnInit {
     if (tools) this.availableTools.set(Array.from(this.knownTools).sort());
   }
 
-  onPeriodChange(p: PeriodFilter): void { this.period.set(p); this.loadCalls(); }
+  onPreset(period: Period): void {
+    this.activePeriod.set(period);
+    this.applyRange(rangeForPeriod(period));
+  }
+  onRangeChange(range: DateRange): void {
+    this.activePeriod.set(null);
+    this.applyRange(range);
+  }
   onClientChange(c: string): void { this.clientFilter.set(c); this.loadCalls(); }
   onToolChange(t: string): void { this.toolFilter.set(t); this.loadCalls(); }
   onSegmentChange(s: SegmentFilter): void { this.segment.set(s); }
@@ -138,13 +141,15 @@ export class AuditPage implements OnInit {
     this.clientFilter.set('');
     this.toolFilter.set('');
     this.segment.set('all');
-    this.loadCalls();
+    this.activePeriod.set('today');
+    this.applyRange(rangeForPeriod('today'));
   }
 
   exportCsv(): void {
     const outcome = this.segment() === 'errors' ? 'errors' : undefined;
     this.api
       .downloadCsv({
+        ...this.rangeParams(),
         client: this.clientFilter() || undefined,
         tool: this.toolFilter() || undefined,
         outcome,
@@ -185,5 +190,28 @@ export class AuditPage implements OnInit {
     a.download = `gateway-audit-${new Date().toISOString().substring(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  private applyRange(range: DateRange): void {
+    this.rangeFrom.set(range.from);
+    this.rangeTo.set(range.to);
+    this.loadCalls();
+  }
+
+  private rangeParams(): { from: string; to: string } {
+    const range = this.activePeriod() ? rangeForPeriod(this.activePeriod()!) : {
+      from: this.rangeFrom(),
+      to: this.rangeTo(),
+    };
+    return { from: range.from.toISOString(), to: range.to.toISOString() };
+  }
+
+  private callFilters(limit: number) {
+    return {
+      ...this.rangeParams(),
+      client: this.clientFilter() || undefined,
+      tool: this.toolFilter() || undefined,
+      limit,
+    };
   }
 }

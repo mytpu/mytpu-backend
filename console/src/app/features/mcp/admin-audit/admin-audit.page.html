@@ -1,4 +1,18 @@
 <div class="admin-audit-page">
+  <div class="top-actions">
+    @if (exportError()) {
+      <span class="export-error" role="alert">{{ exportError() }}</span>
+    }
+    <app-button
+      kind="outline"
+      icon="download"
+      [disabled]="exporting() || loading()"
+      (btnClick)="exportCsv()"
+    >
+      {{ (exporting() ? 'mcp.adminAudit.exporting' : 'mcp.adminAudit.btnExportCsv') | t }}
+    </app-button>
+  </div>
+
   <div class="filters-bar">
     <app-date-range
       [from]="rangeFrom()"

@@ -101,6 +101,36 @@ public class AuditAdminController {
         return journal.adminActions(new JournalQueries.AdminFilter(window[0], window[1], actor, type, object, before), page(limit));
     }
 
+    @GetMapping("/admin/api/admin-audit.csv")
+    public ResponseEntity<StreamingResponseBody> adminCsv(@RequestParam(required = false) String from,
+                                                          @RequestParam(required = false) String to,
+                                                          @RequestParam(required = false) String actor,
+                                                          @RequestParam(required = false) String type,
+                                                          @RequestParam(required = false) String object) {
+        Instant[] window = window(from, to);
+        JournalQueries.AdminFilter filter = new JournalQueries.AdminFilter(window[0], window[1], actor, type, object, null);
+        StreamingResponseBody body = out -> {
+            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8));
+            writer.write('\uFEFF');
+            writer.write("id;at;actor_id;actor_owner;action;object_type;object_id;before;after\n");
+            journal.eachAdminAction(filter, MAX_CSV_ROWS, row -> {
+                try {
+                    writer.write(String.join(";", String.valueOf(row.id()), row.at().toString(), cell(row.actorId()),
+                            cell(row.actorOwner()), cell(row.action()), cell(row.objectType()), cell(row.objectId()),
+                            cell(row.before()), cell(row.after())));
+                    writer.write('\n');
+                } catch (java.io.IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+            writer.flush();
+        };
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"admin-audit.csv\"")
+                .body(body);
+    }
+
     private JournalQueries.CallFilter filter(String from, String to, String client, String tool, String outcome, Long before) {
         if (outcome != null && !outcome.isBlank() && !OUTCOMES.contains(outcome)) {
             throw AdminException.badRequest("outcome_unknown", OUTCOMES);

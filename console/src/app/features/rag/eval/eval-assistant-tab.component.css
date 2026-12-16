@@ -54,9 +54,20 @@
 
 .q-table {
   width: 100%;
-  min-width: 1050px;
+  min-width: 1044px;
+  table-layout: fixed;
   border-collapse: collapse;
 }
+
+.q-table col.col-id { width: 44px; }
+.q-table col.col-question { width: 190px; }
+.q-table col.col-intent { width: 92px; }
+.q-table col.col-tool { width: 84px; }
+.q-table col.col-args { width: 150px; }
+.q-table col.col-facts { width: 190px; }
+.q-table col.col-source { width: 120px; }
+.q-table col.col-direct { width: 86px; }
+.q-table col.col-trap { width: 88px; }
 
 .q-table th {
   text-align: left;
@@ -73,6 +84,9 @@
   border-bottom: 1px solid var(--line);
   font-size: 13px;
   vertical-align: top;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .q-table tr:last-child td {
@@ -82,24 +96,21 @@
 .q-text {
   font-weight: 600;
   color: var(--text-primary);
-  max-width: 280px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .cell {
+  display: block;
+  max-width: 100%;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .cell.small {
   font-size: 12px;
   line-height: 1.45;
-  display: inline-block;
-  max-width: 260px;
-  overflow-wrap: anywhere;
-}
-
-.mono {
-  font-family: var(--font-mono);
-  white-space: nowrap;
 }
 
 .id-cell {
@@ -107,11 +118,19 @@
   color: var(--text-muted);
 }
 
+.mono {
+  font-family: var(--font-mono);
+  white-space: normal;
+}
+
 .source-link {
+  display: inline-block;
+  max-width: 100%;
   color: var(--green-text);
   text-decoration: none;
-  white-space: nowrap;
   font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .source-link:hover {

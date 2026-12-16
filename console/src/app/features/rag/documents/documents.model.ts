@@ -16,5 +16,6 @@ export interface DocumentFilter {
   q?: string;
   source?: number;
   status?: string;
+  before?: number;
   limit?: number;
 }

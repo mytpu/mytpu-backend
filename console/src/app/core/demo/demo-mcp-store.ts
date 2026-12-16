@@ -85,12 +85,14 @@ export class DemoMcpStore {
     return { ...this.mode };
   }
 
-  getCalls(filters: { client?: string; tool?: string; outcome?: string; limit?: number; before?: number }): CallRow[] {
+  getCalls(filters: { from?: string; to?: string; client?: string; tool?: string; outcome?: string; limit?: number; before?: number }): CallRow[] {
     // Generate occasional new call on poll
     if (Math.random() < 0.25) {
       this.generateLiveCall();
     }
     return this.calls
+      .filter((c) => !filters.from || Date.parse(c.at) >= Date.parse(filters.from))
+      .filter((c) => !filters.to || Date.parse(c.at) <= Date.parse(filters.to))
       .filter((c) => !filters.client || c.clientId.toLowerCase().includes(filters.client.toLowerCase()))
       .filter((c) => !filters.tool || c.tool === filters.tool)
       .filter((c) => !filters.outcome || c.outcome === filters.outcome)
@@ -98,10 +100,12 @@ export class DemoMcpStore {
       .slice(0, filters.limit || 50);
   }
 
-  getAdminAudit(filters: { from?: string; actor?: string; type?: string; object?: string; limit?: number; before?: number }): AdminRow[] {
+  getAdminAudit(filters: { from?: string; to?: string; actor?: string; type?: string; object?: string; limit?: number; before?: number }): AdminRow[] {
     const from = filters.from ? Date.parse(filters.from) : 0;
+    const to = filters.to ? Date.parse(filters.to) : Number.POSITIVE_INFINITY;
     return this.adminRows
       .filter((a) => Date.parse(a.at) >= from)
+      .filter((a) => Date.parse(a.at) <= to)
       .filter((a) => !filters.actor || a.actorId.includes(filters.actor) || a.actorOwner.includes(filters.actor))
       .filter((a) => !filters.type || a.objectType === filters.type)
       .filter((a) => !filters.object || a.objectId.includes(filters.object))

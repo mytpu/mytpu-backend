@@ -22,6 +22,9 @@
       (action)="loadInitialData()"
     />
   } @else {
+    @if (actionError()) {
+      <div class="action-error" role="alert">{{ actionError()! | t }}</div>
+    }
     <app-key-events-stats
       [decoyCount]="decoyCount()"
       [decoyPlace]="decoyPlace()"
@@ -66,6 +69,7 @@
           (openAddMember)="showAddMemberDialog.set(true)"
           (removeMember)="removeDecoyMember($event)"
           (resumeKey)="openResume($event)"
+          (createDecoy)="showCreateDecoyDialog.set(true)"
         />
       </div>
     </div>
@@ -79,6 +83,28 @@
       [submitting]="submitting()"
       (addMember)="addDecoyMember($event)"
       (cancel)="showAddMemberDialog.set(false)"
+    />
+  }
+
+  @if (showCreateDecoyDialog()) {
+    <app-create-decoy-dialog
+      animate.enter="m-dialog-enter"
+      animate.leave="m-dialog-leave"
+      [submitting]="creatingDecoy()"
+      (create)="createDecoy($event)"
+      (cancel)="showCreateDecoyDialog.set(false)"
+    />
+  }
+
+  @if (createdDecoy(); as created) {
+    <app-key-created-dialog
+      animate.enter="m-dialog-enter"
+      animate.leave="m-dialog-leave"
+      [apiKey]="created.issued.key"
+      [command]="created.issued.command"
+      [owner]="created.owner"
+      [scopes]="[('mcp.events.decoyKeyLabel' | t)]"
+      (done)="createdDecoy.set(null)"
     />
   }
 

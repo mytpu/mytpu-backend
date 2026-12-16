@@ -34,6 +34,7 @@ export class KeyEventsSidebarComponent {
   readonly openAddMember = output<void>();
   readonly removeMember = output<string>();
   readonly resumeKey = output<ExpiringKeyView>();
+  readonly createDecoy = output<void>();
 
   readonly decoyOptions = computed<SelectOption[]>(() =>
     this.decoyKeys().map((d) => ({ value: d.id, label: d.owner, hint: d.keyPrefix })),

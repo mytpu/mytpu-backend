@@ -12,14 +12,14 @@ import { FieldView, IntegrationStatus } from './integrations.model';
   standalone: true,
   imports: [TPipe, BadgeComponent, IconComponent, ToggleComponent],
   template: `
-    <div class="integration-row" [attr.aria-busy]="busy()">
+    <div class="integration-row" [class.is-selected]="selected()" [attr.aria-busy]="busy()" (click)="select.emit()">
       @if (hasTools()) {
         <button
           type="button"
           class="expand-btn"
           [attr.aria-expanded]="expanded()"
           [attr.aria-label]="(expanded() ? 'mcp.integrations.collapseTools' : 'mcp.integrations.expandTools') | t"
-          (click)="toggleExpand.emit()"
+          (click)="$event.stopPropagation(); toggleExpand.emit()"
         >
           <app-icon [name]="expanded() ? 'chevDown' : 'chevRight'" [size]="16" />
         </button>
@@ -74,9 +74,13 @@ import { FieldView, IntegrationStatus } from './integrations.model';
       gap: var(--space-3);
       padding: 10px 8px;
       border-radius: var(--radius-card);
+      cursor: pointer;
     }
     .integration-row:hover {
       background: var(--bg-nested);
+    }
+    .integration-row.is-selected {
+      background: var(--green-soft);
     }
     .expand-btn {
       background: transparent;
@@ -175,6 +179,7 @@ export class IntegrationRowComponent {
   private readonly i18n = inject(I18n);
   readonly integration = input.required<IntegrationStatus>();
   readonly expanded = input<boolean>(false);
+  readonly selected = input<boolean>(false);
   readonly canChange = input<boolean>(true);
   readonly hasTools = input<boolean>(true);
   readonly busy = input<boolean>(false);
@@ -182,6 +187,7 @@ export class IntegrationRowComponent {
 
   readonly toggleExpand = output<void>();
   readonly toggle = output<boolean>();
+  readonly select = output<void>();
 
   busyLabel(): string {
     return this.integration().enabled ? 'mcp.integrations.disabling' : 'mcp.integrations.enabling';

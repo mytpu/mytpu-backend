@@ -15,6 +15,17 @@
       >
         {{ (importing() ? 'rag.eval.assistant.importing' : 'rag.eval.assistant.btnImport') | t }}
       </app-button>
+      <app-button
+        kind="primary"
+        icon="target"
+        [disabled]="!sessionStore.canChange() || running() || questions().length === 0"
+        [disabledTitle]="!sessionStore.canChange()
+          ? ('rag.common.readOnlyHint' | t)
+          : ('rag.eval.assistant.runHint' | t)"
+        (btnClick)="runEval()"
+      >
+        {{ (running() ? 'rag.eval.assistant.running' : 'rag.eval.assistant.btnRun') | t }}
+      </app-button>
     </div>
   </div>
 
@@ -23,6 +34,10 @@
   }
   @if (error() && questions().length > 0) {
     <div class="action-banner is-error" role="alert" animate.enter="m-reveal-enter">{{ error() }}</div>
+  }
+
+  @if (latestRun()) {
+    <app-eval-assistant-run [run]="latestRun()" [detail]="latestRunDetail()" />
   }
 
   @if (loading() && questions().length === 0) {
@@ -45,6 +60,17 @@
     <app-card [label]="'rag.eval.assistant.questionsTitle' | t: { count: questions().length }" icon="list">
       <div class="table-wrap">
         <table class="q-table">
+          <colgroup>
+            <col class="col-id" />
+            <col class="col-question" />
+            <col class="col-intent" />
+            <col class="col-tool" />
+            <col class="col-args" />
+            <col class="col-facts" />
+            <col class="col-source" />
+            <col class="col-direct" />
+            <col class="col-trap" />
+          </colgroup>
           <thead>
             <tr>
               <th>{{ 'rag.eval.assistant.colId' | t }}</th>

@@ -50,7 +50,9 @@
         </div>
       }
 
-      <p class="group-sub">{{ 'mcp.events.decoyGroupSubtitle' | t }}</p>
+      <p class="group-sub">
+        {{ (selectedDecoy() ? 'mcp.events.decoyGroupSubtitle' : 'mcp.events.decoyGroupNoDecoy') | t }}
+      </p>
 
       <div class="members-box">
         @if (groupMembers().length === 0) {
@@ -85,6 +87,16 @@
         (btnClick)="openAddMember.emit()"
       >
         {{ 'mcp.events.decoyGroupAddKey' | t }}
+      </app-button>
+      <app-button
+        kind="outline"
+        icon="plus"
+        [fullWidth]="true"
+        [disabled]="!canChange()"
+        [disabledTitle]="'actions.readonly' | t"
+        (btnClick)="createDecoy.emit()"
+      >
+        {{ 'mcp.events.decoyGroupCreateDecoy' | t }}
       </app-button>
     </app-card>
   </div>

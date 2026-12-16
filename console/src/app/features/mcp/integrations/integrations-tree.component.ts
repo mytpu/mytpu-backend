@@ -14,11 +14,13 @@ import { ToolRowComponent } from './tool-row.component';
           <app-integration-row
             [integration]="item.integration"
             [expanded]="isExpanded(item)"
+            [selected]="selectedIntegrationId() === item.integration.id"
             [canChange]="canChange()"
             [hasTools]="item.tools.length > 0"
             [busy]="busyIntegrations().has(item.integration.id)"
             [outputFields]="item.outputFields ?? []"
             (toggleExpand)="toggleExpand(item)"
+            (select)="integrationSelect.emit(item)"
             (toggle)="onIntegToggle(item, $event)"
           />
 
@@ -71,11 +73,13 @@ import { ToolRowComponent } from './tool-row.component';
 export class IntegrationsTreeComponent {
   readonly items = input.required<IntegrationView[]>();
   readonly selectedTool = input<ToolView | null>(null);
+  readonly selectedIntegrationId = input<string | null>(null);
   readonly canChange = input<boolean>(true);
   readonly busyIntegrations = input<ReadonlySet<string>>(new Set<string>());
   readonly busyTools = input<ReadonlySet<string>>(new Set<string>());
 
   readonly toolSelect = output<{ tool: ToolView; integration: IntegrationView['integration'] }>();
+  readonly integrationSelect = output<IntegrationView>();
   readonly integToggle = output<{ integration: IntegrationView['integration']; enabled: boolean }>();
   readonly toolToggle = output<{ tool: ToolView; enabled: boolean }>();
 

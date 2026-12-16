@@ -56,6 +56,14 @@
   --logo-corner: #075C29;
   --logo-cross: #0E9243;
   --logo-radius: 2px;
+  --date-range-in-bg: #E3F5E8;
+  --date-range-in-text: #1E1E1E;
+  --date-range-start-bg: #075C29;
+  --date-range-start-text: #FFFFFF;
+  --date-range-end-bg: #0B7A37;
+  --date-range-end-text: #FFFFFF;
+  --date-range-single-bg: #28BE46;
+  --date-range-single-text: #0C0C0E;
 }
 
 :root[data-theme="dark"] {
@@ -112,6 +120,14 @@
   --logo-corner: #3F3F46;
   --logo-cross: #2FCB53;
   --logo-radius: 2px;
+  --date-range-in-bg: #17291D;
+  --date-range-in-text: #F4F4F5;
+  --date-range-start-bg: #1F5A2F;
+  --date-range-start-text: #F4F4F5;
+  --date-range-end-bg: #2FCB53;
+  --date-range-end-text: #0C0C0E;
+  --date-range-single-bg: #9BE8AE;
+  --date-range-single-text: #0C0C0E;
 }
 
 :root {

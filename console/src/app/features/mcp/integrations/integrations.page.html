@@ -50,10 +50,12 @@
           <app-integrations-tree
             [items]="filteredItems()"
             [selectedTool]="selectedTool()"
+            [selectedIntegrationId]="selectedIntegration()?.id ?? null"
             [canChange]="canChange()"
             [busyIntegrations]="busyIntegrations()"
             [busyTools]="busyTools()"
             (toolSelect)="onToolSelect($event)"
+            (integrationSelect)="onIntegrationSelect($event)"
             (integToggle)="onIntegToggle($event)"
             (toolToggle)="onToolToggle($event)"
           />
@@ -70,6 +72,8 @@
             (save)="onSaveLimits($event)"
             (reset)="onResetLimits()"
           />
+        } @else if (selectedIntegrationDetails(); as integration) {
+          <app-integration-card animate.enter="m-reveal-enter" [view]="integration" />
         } @else {
           <app-card [label]="'mcp.integrations.customLimits' | t" icon="shield">
             <p class="select-hint">{{ 'mcp.integrations.selectToolPrompt' | t }}</p>

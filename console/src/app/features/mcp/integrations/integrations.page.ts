@@ -10,6 +10,7 @@ import { IntegrationsApi } from './integrations.api';
 import { IntegrationView, LimitsChange, ToolView } from './integrations.model';
 import { IntegrationsTreeComponent } from './integrations-tree.component';
 import { ToolLimitsCardComponent } from './tool-limits-card.component';
+import { IntegrationCardComponent } from './integration-card.component';
 import { DisableConfirmDialogComponent } from './disable-confirm-dialog.component';
 import { CountdownToastComponent } from './countdown-toast.component';
 
@@ -31,6 +32,7 @@ interface PendingDisable {
     SkeletonComponent,
     IntegrationsTreeComponent,
     ToolLimitsCardComponent,
+    IntegrationCardComponent,
     DisableConfirmDialogComponent,
     CountdownToastComponent,
   ],
@@ -47,6 +49,10 @@ export class IntegrationsPage implements OnInit {
   readonly searchQuery = signal<string>('');
   readonly selectedTool = signal<ToolView | null>(null);
   readonly selectedIntegration = signal<IntegrationView['integration'] | null>(null);
+  readonly selectedIntegrationDetails = computed(() => {
+    const id = this.selectedIntegration()?.id;
+    return id ? this.items().find((item) => item.integration.id === id) ?? null : null;
+  });
   readonly savingLimits = signal<boolean>(false);
   readonly busyIntegrations = signal<ReadonlySet<string>>(new Set<string>());
   readonly busyTools = signal<ReadonlySet<string>>(new Set<string>());
@@ -109,6 +115,11 @@ export class IntegrationsPage implements OnInit {
   onToolSelect(event: { tool: ToolView; integration: IntegrationView['integration'] }): void {
     this.selectedTool.set(event.tool);
     this.selectedIntegration.set(event.integration);
+  }
+
+  onIntegrationSelect(item: IntegrationView): void {
+    this.selectedTool.set(null);
+    this.selectedIntegration.set(item.integration);
   }
 
   onIntegToggle(event: { integration: IntegrationView['integration']; enabled: boolean }): void {

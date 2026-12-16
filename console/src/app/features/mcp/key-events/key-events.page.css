@@ -10,6 +10,15 @@
   width: 100%;
 }
 
+.action-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .page-layout {
   display: flex;
   gap: var(--space-4);
