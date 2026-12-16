@@ -64,7 +64,7 @@ final class TpuAcademicContract {
                 pointer(profile, "scheduleRequest");
             }
             pointer(scheduleSection, "items");
-            this.scheduleSelectors = scheduleSelectors(scheduleSection.path("fields"));
+            this.scheduleSelectors = scheduleSelectors(scheduleSection.path("fields"), schedulePath);
 
             var gradesSection = this.config.path("grades");
             this.gradesMode = mode(gradesSection, "fields", "tpu_checkpoints");
@@ -239,7 +239,7 @@ final class TpuAcademicContract {
         if (node.isObject()) collect(node.path(segment), segments, index + 1, matches);
     }
 
-    private static Map<String, Selector> scheduleSelectors(JsonNode fields) {
+    private static Map<String, Selector> scheduleSelectors(JsonNode fields, String schedulePath) {
         Map<String, Selector> selectors = new LinkedHashMap<>();
         for (String field : SCHEDULE_FIELDS) {
             var node = fields.path(field);
@@ -261,6 +261,14 @@ final class TpuAcademicContract {
             } else {
                 selectors.put(field, new Selector(JsonPointer.compile(raw), null));
             }
+        }
+        // Живой /rasp/event ТПУ отдаёт корпус, преподавателей и вид занятия отдельными полями.
+        // Старые контракты на стенде могли не содержать этих селекторов — добавляем их по умолчанию,
+        // чтобы корпус и преподаватель не оставались пустыми до правки файла контракта.
+        if ("/rasp/event".equals(schedulePath)) {
+            selectors.putIfAbsent("building", new Selector(JsonPointer.compile("/place/korpus"), null));
+            selectors.putIfAbsent("teacher", new Selector(null, List.of("lichnost", "*", "title")));
+            selectors.putIfAbsent("kind", new Selector(JsonPointer.compile("/tip/full_name"), null));
         }
         return Map.copyOf(selectors);
     }
