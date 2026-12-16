@@ -66,6 +66,12 @@
   min-width: 0;
 }
 
+@media (max-width: 1280px) {
+  .layout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .select-hint {
   margin: 0;
   font-size: 14px;

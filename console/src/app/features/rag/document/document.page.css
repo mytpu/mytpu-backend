@@ -67,6 +67,12 @@
   align-items: start;
 }
 
+@media (max-width: 1280px) {
+  .doc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .toc-card, .chunks-card, .props-card {
   display: flex;
   flex-direction: column;

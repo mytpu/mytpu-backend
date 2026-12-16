@@ -44,6 +44,12 @@
   gap: var(--space-4);
 }
 
+@media (max-width: 1280px) {
+  .grid-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .groups-list {
   display: flex;
   flex-direction: column;

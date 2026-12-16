@@ -58,12 +58,12 @@
   --logo-radius: 2px;
   --date-range-in-bg: #E3F5E8;
   --date-range-in-text: #1E1E1E;
-  --date-range-start-bg: #075C29;
-  --date-range-start-text: #FFFFFF;
-  --date-range-end-bg: #0B7A37;
-  --date-range-end-text: #FFFFFF;
-  --date-range-single-bg: #28BE46;
-  --date-range-single-text: #0C0C0E;
+  --date-range-start-bg: #C3EBD0;
+  --date-range-start-text: #1E1E1E;
+  --date-range-end-bg: #CAEDD5;
+  --date-range-end-text: #1E1E1E;
+  --date-range-single-bg: #D1F0DB;
+  --date-range-single-text: #1E1E1E;
 }
 
 :root[data-theme="dark"] {
@@ -122,12 +122,12 @@
   --logo-radius: 2px;
   --date-range-in-bg: #17291D;
   --date-range-in-text: #F4F4F5;
-  --date-range-start-bg: #1F5A2F;
+  --date-range-start-bg: #1F3D29;
   --date-range-start-text: #F4F4F5;
-  --date-range-end-bg: #2FCB53;
-  --date-range-end-text: #0C0C0E;
-  --date-range-single-bg: #9BE8AE;
-  --date-range-single-text: #0C0C0E;
+  --date-range-end-bg: #23432D;
+  --date-range-end-text: #F4F4F5;
+  --date-range-single-bg: #274C32;
+  --date-range-single-text: #F4F4F5;
 }
 
 :root {
