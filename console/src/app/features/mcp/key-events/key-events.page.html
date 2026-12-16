@@ -22,8 +22,8 @@
       (action)="loadInitialData()"
     />
   } @else {
-    @if (actionError()) {
-      <div class="action-error" role="alert">{{ actionError()! | t }}</div>
+    @if (decoy.actionError()) {
+      <div class="action-error" role="alert">{{ decoy.actionError()! | t }}</div>
     }
     <app-key-events-stats
       [decoyCount]="decoyCount()"
@@ -60,43 +60,43 @@
         <app-key-events-sidebar
           [expiringKeys]="expiringKeys()"
           [decoyKeys]="decoyKeys()"
-          [selectedDecoyId]="selectedDecoyId()"
-          [groupMemberIds]="decoyGroupMembers()"
-          [allKeys]="allKeys()"
+          [selectedDecoyId]="decoy.selectedDecoyId()"
+          [groupMemberIds]="decoy.decoyGroupMembers()"
+          [allKeys]="decoy.allKeys()"
           [canChange]="canChange()"
           [highlightDecoyGroup]="highlightDecoyGroup()"
-          (selectDecoy)="selectDecoy($event)"
-          (openAddMember)="showAddMemberDialog.set(true)"
-          (removeMember)="removeDecoyMember($event)"
+          (selectDecoy)="decoy.selectDecoy($event)"
+          (openAddMember)="decoy.showAddMemberDialog.set(true)"
+          (removeMember)="decoy.removeDecoyMember($event)"
           (resumeKey)="openResume($event)"
-          (createDecoy)="showCreateDecoyDialog.set(true)"
+          (createDecoy)="decoy.showCreateDecoyDialog.set(true)"
         />
       </div>
     </div>
   }
 
-  @if (showAddMemberDialog()) {
+  @if (decoy.showAddMemberDialog()) {
     <app-add-decoy-member-dialog
       animate.enter="m-dialog-enter"
       animate.leave="m-dialog-leave"
-      [availableKeys]="availableKeysToAdd()"
-      [submitting]="submitting()"
-      (addMember)="addDecoyMember($event)"
-      (cancel)="showAddMemberDialog.set(false)"
+      [availableKeys]="decoy.availableKeysToAdd()"
+      [submitting]="decoy.submitting()"
+      (addMember)="decoy.addDecoyMember($event)"
+      (cancel)="decoy.showAddMemberDialog.set(false)"
     />
   }
 
-  @if (showCreateDecoyDialog()) {
+  @if (decoy.showCreateDecoyDialog()) {
     <app-create-decoy-dialog
       animate.enter="m-dialog-enter"
       animate.leave="m-dialog-leave"
-      [submitting]="creatingDecoy()"
-      (create)="createDecoy($event)"
-      (cancel)="showCreateDecoyDialog.set(false)"
+      [submitting]="decoy.creatingDecoy()"
+      (create)="decoy.createDecoy($event)"
+      (cancel)="decoy.showCreateDecoyDialog.set(false)"
     />
   }
 
-  @if (createdDecoy(); as created) {
+  @if (decoy.createdDecoy(); as created) {
     <app-key-created-dialog
       animate.enter="m-dialog-enter"
       animate.leave="m-dialog-leave"
@@ -104,7 +104,7 @@
       [command]="created.issued.command"
       [owner]="created.owner"
       [scopes]="[('mcp.events.decoyKeyLabel' | t)]"
-      (done)="createdDecoy.set(null)"
+      (done)="decoy.createdDecoy.set(null)"
     />
   }
 

@@ -33,7 +33,7 @@
       icon="alert"
       [title]="'mcp.integrations.error' | t"
       [actionText]="'actions.retry' | t"
-      (action)="loadCatalog()"
+      (action)="store.loadCatalog()"
     />
   } @else if (filteredItems().length === 0) {
     <app-empty-state
@@ -54,10 +54,10 @@
             [canChange]="canChange()"
             [busyIntegrations]="busyIntegrations()"
             [busyTools]="busyTools()"
-            (toolSelect)="onToolSelect($event)"
-            (integrationSelect)="onIntegrationSelect($event)"
-            (integToggle)="onIntegToggle($event)"
-            (toolToggle)="onToolToggle($event)"
+            (toolSelect)="store.onToolSelect($event)"
+            (integrationSelect)="store.onIntegrationSelect($event)"
+            (integToggle)="store.onIntegToggle($event)"
+            (toolToggle)="store.onToolToggle($event)"
           />
         </app-card>
       </div>
@@ -69,8 +69,8 @@
             [integration]="selectedIntegration()"
             [canChange]="canChange()"
             [saving]="savingLimits()"
-            (save)="onSaveLimits($event)"
-            (reset)="onResetLimits()"
+            (save)="store.onSaveLimits($event)"
+            (reset)="store.onResetLimits()"
           />
         } @else if (selectedIntegrationDetails(); as integration) {
           <app-integration-card animate.enter="m-reveal-enter" [view]="integration" />
@@ -89,7 +89,7 @@
       animate.leave="m-dialog-leave"
       [targetName]="pendingDisable()!.name"
       [submitting]="submittingDisable()"
-      (confirm)="confirmDisable($event)"
+      (confirm)="store.confirmDisable($event)"
       (cancel)="pendingDisable.set(null)"
     />
   }
@@ -100,7 +100,7 @@
       animate.leave="m-toast-leave"
       [itemName]="disabledToastItem()!.name"
       [canUndo]="canChange()"
-      (undo)="undoDisable()"
+      (undo)="store.undoDisable()"
       (dismiss)="disabledToastItem.set(null)"
     />
   }
