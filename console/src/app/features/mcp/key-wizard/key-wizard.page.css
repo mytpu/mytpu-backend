@@ -41,6 +41,12 @@
   gap: var(--space-3);
 }
 
+@media (max-width: 1280px) {
+  .step2-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .field-col {
   display: flex;
   flex-direction: column;

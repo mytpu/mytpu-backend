@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ApiClient } from '../../../core/api/api';
-import { KeyView, ResumeRequest } from '../keys/keys.model';
+import { IssuedKey, KeyView, ResumeRequest } from '../keys/keys.model';
 import { DecoyGroupView, ExpiringKeyView, KeyEventView } from './key-events.model';
 
 @Injectable({
@@ -41,5 +41,15 @@ export class KeyEventsApi {
 
   resume(id: string, request?: ResumeRequest): Observable<KeyView> {
     return this.client.post<KeyView>(`/keys/${id}/resume`, request ?? {});
+  }
+
+  createDecoy(owner: string): Observable<IssuedKey> {
+    return this.client.post<IssuedKey>('/keys', {
+      owner,
+      scopes: [],
+      roles: [],
+      decoy: true,
+      kind: 'person',
+    });
   }
 }

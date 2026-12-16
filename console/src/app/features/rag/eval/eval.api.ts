@@ -4,6 +4,8 @@ import { ApiClient } from '../../../core/api/api';
 import {
   AssistantEvalImportResult,
   AssistantEvalQuestionsResponse,
+  AssistantEvalRunDetail,
+  AssistantEvalRunSummary,
   EvalQuestionItem,
   EvalRunItem,
 } from './eval.model';
@@ -44,5 +46,17 @@ export class EvalApi {
 
   importAssistantQuestions(): Observable<AssistantEvalImportResult> {
     return this.client.post<AssistantEvalImportResult>('/assistant/eval/questions/import', {});
+  }
+
+  getAssistantRuns(): Observable<AssistantEvalRunSummary[]> {
+    return this.client.get<AssistantEvalRunSummary[]>('/assistant/eval/runs');
+  }
+
+  startAssistantRun(): Observable<AssistantEvalRunSummary> {
+    return this.client.post<AssistantEvalRunSummary>('/assistant/eval/runs', {});
+  }
+
+  getAssistantRun(id: number): Observable<AssistantEvalRunDetail> {
+    return this.client.get<AssistantEvalRunDetail>(`/assistant/eval/runs/${id}`);
   }
 }

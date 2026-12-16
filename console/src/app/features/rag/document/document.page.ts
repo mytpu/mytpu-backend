@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TPipe } from '../../../core/i18n/t.pipe';
 import { I18n } from '../../../core/i18n/i18n.service';
@@ -15,6 +16,7 @@ import { ButtonComponent } from '../../../ui/button/button.component';
 import { CardComponent } from '../../../ui/card/card.component';
 import { DialogComponent } from '../../../ui/dialog/dialog.component';
 import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.component';
+import { IconComponent } from '../../../ui/icon/icon.component';
 import { SkeletonComponent } from '../../../ui/skeleton/skeleton.component';
 import { DocumentApi } from './document.api';
 import { ChunkItem, DocumentDetail, SectionItem } from './document.model';
@@ -38,6 +40,7 @@ export interface ChunkTextPart {
     CardComponent,
     DialogComponent,
     EmptyStateComponent,
+    IconComponent,
     SkeletonComponent,
   ],
   templateUrl: './document.page.html',
@@ -48,6 +51,7 @@ export class DocumentPage implements OnInit {
   private readonly i18n = inject(I18n);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly destroyRef = inject(DestroyRef);
   readonly sessionStore = inject(SessionStore);
 
@@ -107,6 +111,14 @@ export class DocumentPage implements OnInit {
 
   selectSection(id: string): void {
     this.selectedSectionId.set(id);
+  }
+
+  goBack(): void {
+    if (window.history.state?.fromDocuments) {
+      this.location.back();
+      return;
+    }
+    this.router.navigate(['/rag/documents']);
   }
 
   toggleStatus(): void {

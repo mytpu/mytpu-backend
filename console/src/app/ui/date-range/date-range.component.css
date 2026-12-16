@@ -60,16 +60,16 @@
 
 .range-panel {
   box-sizing: border-box;
-  width: 296px;
+  width: 264px;
   max-width: calc(100vw - 16px);
-  padding: var(--space-3);
+  padding: var(--space-2);
   border: 1px solid var(--border-tile);
   border-radius: var(--radius-tile);
   background: var(--bg-tile);
   box-shadow: var(--shadow-dialog);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 12px;
   animation: m-pop-in var(--dur-fast) var(--ease-out);
 }
 
@@ -78,11 +78,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .month-label {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -90,8 +90,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 8px;
@@ -109,24 +109,25 @@
 .days {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  gap: 1px;
 }
 
 .weekday {
-  padding: 4px 0;
+  padding: 3px 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 10px;
   text-align: center;
 }
 
 .day {
-  height: 34px;
+  height: 28px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-primary);
   font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -146,14 +147,28 @@
 
 .day.is-in-range {
   border-radius: 0;
-  background: var(--green-soft);
+  background: var(--date-range-in-bg);
+  color: var(--date-range-in-text);
 }
 
 .day.is-edge {
-  border-radius: 8px;
-  background: var(--green-action);
-  color: var(--text-on-action);
+  border-radius: 6px;
   font-weight: 700;
+}
+
+.day.is-start {
+  background: var(--date-range-start-bg);
+  color: var(--date-range-start-text);
+}
+
+.day.is-end {
+  background: var(--date-range-end-bg);
+  color: var(--date-range-end-text);
+}
+
+.day.is-single {
+  background: var(--date-range-single-bg);
+  color: var(--date-range-single-text);
 }
 
 .range-error {

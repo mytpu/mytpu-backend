@@ -5,15 +5,25 @@ import { I18n } from '../../../core/i18n/i18n.service';
 import { SessionStore } from '../../../core/session/session.store';
 import { SkeletonComponent } from '../../../ui/skeleton/skeleton.component';
 import { EmptyStateComponent } from '../../../ui/empty-state/empty-state.component';
-import { KeyView, ResumeRequest } from '../keys/keys.model';
+import { ResumeRequest } from '../keys/keys.model';
 import { ResumeDialogComponent } from '../keys/resume-dialog.component';
+import { KeyCreatedDialogComponent } from '../key-created/key-created-dialog.component';
 import { KeyEventsApi } from './key-events.api';
-import { ExpiringKeyView, KeyEventView, mergeDecoyKeys } from './key-events.model';
+import {
+  countEvents,
+  ExpiringKeyView,
+  findDecoyEvent,
+  KeyEventView,
+  mergeDecoyKeys,
+  suspendedGroupKeys,
+} from './key-events.model';
 import { KeyEventsStatsComponent } from './key-events-stats.component';
-import { KeyEventsAlarmComponent, SuspendedKeyInfo } from './key-events-alarm.component';
+import { KeyEventsAlarmComponent } from './key-events-alarm.component';
 import { KeyEventsFeedComponent } from './key-events-feed.component';
 import { KeyEventsSidebarComponent } from './key-events-sidebar.component';
 import { AddDecoyMemberDialogComponent } from './add-decoy-member-dialog.component';
+import { CreateDecoyDialogComponent } from './create-decoy-dialog.component';
+import { KeyEventsDecoyController } from './key-events-decoy.controller';
 
 @Component({
   selector: 'app-key-events-page',
@@ -22,7 +32,9 @@ import { AddDecoyMemberDialogComponent } from './add-decoy-member-dialog.compone
     TPipe, SkeletonComponent, EmptyStateComponent, KeyEventsStatsComponent,
     KeyEventsAlarmComponent, KeyEventsFeedComponent, KeyEventsSidebarComponent,
     ResumeDialogComponent, AddDecoyMemberDialogComponent,
+    KeyCreatedDialogComponent, CreateDecoyDialogComponent,
   ],
+  providers: [KeyEventsDecoyController],
   templateUrl: './key-events.page.html',
   styleUrl: './key-events.page.css',
 })
@@ -30,14 +42,11 @@ export class KeyEventsPage implements OnInit {
   private readonly api = inject(KeyEventsApi);
   private readonly i18n = inject(I18n);
   private readonly destroyRef = inject(DestroyRef);
-  readonly sessionStore = inject(SessionStore);
+  private readonly sessionStore = inject(SessionStore);
+  readonly decoy = inject(KeyEventsDecoyController);
 
   readonly events = signal<KeyEventView[]>([]);
   readonly expiringKeys = signal<ExpiringKeyView[]>([]);
-  readonly allKeys = signal<KeyView[]>([]);
-  readonly decoyGroupMembers = signal<string[]>([]);
-  readonly selectedDecoyId = signal<string | null>(null);
-
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
   readonly submitting = signal<boolean>(false);
@@ -47,43 +56,25 @@ export class KeyEventsPage implements OnInit {
 
   readonly eventTypeFilter = signal<string>('all');
   readonly searchQuery = signal<string>('');
-  readonly showAddMemberDialog = signal<boolean>(false);
   readonly resumingKey = signal<{ id: string; owner: string } | null>(null);
 
   readonly canChange = computed(() => this.sessionStore.canChange());
-  readonly decoyEvent = computed(() => this.events().find((e) => e.event === 'key.decoy_used') ?? null);
-  readonly decoyCount = computed(() => this.events().filter((e) => e.event === 'key.decoy_used').length);
-  readonly groupSuspendedCount = computed(() => this.events().filter((e) => e.event === 'key.group_suspended').length);
-  readonly inactiveCount = computed(() => this.events().filter((e) => e.event === 'key.inactive_suspended').length);
+  readonly decoyEvent = computed(() => findDecoyEvent(this.events()));
+  readonly decoyCount = computed(() => countEvents(this.events(), 'key.decoy_used'));
+  readonly groupSuspendedCount = computed(() => countEvents(this.events(), 'key.group_suspended'));
+  readonly inactiveCount = computed(() => countEvents(this.events(), 'key.inactive_suspended'));
   readonly otherSuspendedCount = computed(
-    () => this.events().filter((e) => e.event === 'key.suspended' || e.event === 'key.foreign_country').length,
+    () => countEvents(this.events(), 'key.suspended', 'key.foreign_country'),
   );
-  readonly suspendedCount = computed(() => this.groupSuspendedCount() + this.inactiveCount() + this.otherSuspendedCount());
-  readonly selfRotatedCount = computed(() => this.events().filter((e) => e.event === 'key.self_rotated').length);
+  readonly suspendedCount = computed(
+    () => this.groupSuspendedCount() + this.inactiveCount() + this.otherSuspendedCount(),
+  );
+  readonly selfRotatedCount = computed(() => countEvents(this.events(), 'key.self_rotated'));
   readonly expiringCount = computed(() => this.expiringKeys().length);
   readonly decoyPlace = computed(() => this.decoyEvent()?.owner || '');
 
-  readonly decoyKeys = computed(() => mergeDecoyKeys(this.allKeys(), this.events()));
-  readonly availableKeysToAdd = computed(() => {
-    const mems = new Set(this.decoyGroupMembers());
-    return this.allKeys().filter((k) => !k.decoy && !mems.has(k.id));
-  });
-
-  readonly suspendedGroupKeys = computed<SuspendedKeyInfo[]>(() => {
-    const keyMap = new Map<string, KeyView>();
-    for (const k of this.allKeys()) keyMap.set(k.id, k);
-    const dId = this.decoyEvent()?.clientId;
-    const seen = new Set<string>();
-    const list: SuspendedKeyInfo[] = [];
-    for (const e of this.events()) {
-      if (e.event === 'key.group_suspended' && (!dId || e.detail?.includes(`decoy=${dId}`)) && !seen.has(e.clientId)) {
-        seen.add(e.clientId);
-        const found = keyMap.get(e.clientId);
-        list.push({ id: e.clientId, owner: e.owner || found?.owner || e.clientId, prefix: found?.keyPrefix || 'mtpu_…' });
-      }
-    }
-    return list;
-  });
+  readonly decoyKeys = computed(() => mergeDecoyKeys(this.decoy.allKeys(), this.events()));
+  readonly suspendedGroupKeys = computed(() => suspendedGroupKeys(this.events(), this.decoy.allKeys()));
 
   ngOnInit(): void {
     this.loadInitialData();
@@ -103,11 +94,11 @@ export class KeyEventsPage implements OnInit {
         for (const e of events) this.knownEventIds.add(e.id);
         this.events.set(events);
         this.expiringKeys.set(expiring);
-        this.allKeys.set(keys);
+        this.decoy.setAllKeys(keys);
         this.loading.set(false);
         const triggered = events.find((e) => e.event === 'key.decoy_used');
         const defaultId = triggered?.clientId || keys.find((k) => k.decoy)?.id;
-        if (defaultId) this.selectDecoy(defaultId);
+        if (defaultId) this.decoy.selectDecoy(defaultId);
       },
       error: () => {
         this.error.set(this.i18n.t('mcp.events.error'));
@@ -136,44 +127,14 @@ export class KeyEventsPage implements OnInit {
     });
   }
 
-  selectDecoy(decoyId: string): void {
-    this.selectedDecoyId.set(decoyId);
-    this.api.getDecoyGroup(decoyId).subscribe({
-      next: (g) => this.decoyGroupMembers.set(g.members || []),
-      error: () => this.decoyGroupMembers.set([]),
-    });
-  }
-
   onSelectDecoyGroup(decoyId: string): void {
-    this.selectDecoy(decoyId);
+    this.decoy.selectDecoy(decoyId);
     this.highlightDecoyGroup.set(true);
     setTimeout(() => this.highlightDecoyGroup.set(false), 1000);
     const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const el = document.getElementById('decoy-group-card');
-    if (el) {
-      el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-    }
-  }
-
-  removeDecoyMember(memberId: string): void {
-    const decoyId = this.selectedDecoyId();
-    if (!decoyId || !this.canChange()) return;
-    const next = this.decoyGroupMembers().filter((id) => id !== memberId);
-    this.api.updateDecoyGroup(decoyId, next).subscribe((g) => this.decoyGroupMembers.set(g.members));
-  }
-
-  addDecoyMember(memberId: string): void {
-    const decoyId = this.selectedDecoyId();
-    if (!decoyId || !this.canChange()) return;
-    const next = [...this.decoyGroupMembers(), memberId];
-    this.submitting.set(true);
-    this.api.updateDecoyGroup(decoyId, next).subscribe({
-      next: (g) => {
-        this.decoyGroupMembers.set(g.members);
-        this.submitting.set(false);
-        this.showAddMemberDialog.set(false);
-      },
-      error: () => this.submitting.set(false),
+    document.getElementById('decoy-group-card')?.scrollIntoView({
+      behavior: reduced ? 'auto' : 'smooth',
+      block: 'start',
     });
   }
 
@@ -191,7 +152,7 @@ export class KeyEventsPage implements OnInit {
         this.submitting.set(false);
         this.resumingKey.set(null);
         this.pollEvents();
-        this.api.getAllKeys().subscribe((keys) => this.allKeys.set(keys));
+        this.api.getAllKeys().subscribe((keys) => this.decoy.setAllKeys(keys));
       },
       error: () => this.submitting.set(false),
     });

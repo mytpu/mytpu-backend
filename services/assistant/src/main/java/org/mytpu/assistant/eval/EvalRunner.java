@@ -4,12 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import org.mytpu.assistant.dto.ChatRequest;
-import org.mytpu.assistant.errors.ChatException;
-import org.mytpu.assistant.services.ChatService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -25,38 +21,16 @@ import org.springframework.stereotype.Component;
 public class EvalRunner implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(EvalRunner.class);
 
-    private final ChatService chat;
-    private final double promptPricePerMillion;
-    private final double completionPricePerMillion;
+    private final EvalEngine engine;
 
-    public EvalRunner(ChatService chat,
-                      @Value("${mytpu.assistant.eval.prompt-price-per-million:0}") double promptPricePerMillion,
-                      @Value("${mytpu.assistant.eval.completion-price-per-million:0}") double completionPricePerMillion) {
-        this.chat = chat;
-        this.promptPricePerMillion = promptPricePerMillion;
-        this.completionPricePerMillion = completionPricePerMillion;
+    public EvalRunner(EvalEngine engine) {
+        this.engine = engine;
     }
 
     @Override
     public void run(ApplicationArguments args) {
         List<EvalQuestion> questions = EvalQuestions.loadClasspath();
-        List<EvalAttempt> attempts = new ArrayList<>(questions.size());
-        for (EvalQuestion question : questions) {
-            long started = System.nanoTime();
-            try {
-                ChatService.AnswerTrace trace = chat.trace(new ChatRequest(question.question()));
-                attempts.add(new EvalAttempt(trace.response().message(), trace.outcome(),
-                        trace.calls().stream()
-                                .map(call -> new EvalAttempt.ToolCall(call.tool(), call.arguments()))
-                                .toList(),
-                        trace.usage().promptTokens(), trace.usage().completionTokens(), elapsedMillis(started), null));
-            } catch (ChatException e) {
-                attempts.add(EvalAttempt.error(e.code(), elapsedMillis(started)));
-            } catch (RuntimeException e) {
-                attempts.add(EvalAttempt.error(e.getClass().getSimpleName(), elapsedMillis(started)));
-            }
-        }
-        EvalReport report = EvalScorer.score(questions, attempts, promptPricePerMillion, completionPricePerMillion);
+        EvalReport report = engine.run(questions);
         logReport(report);
     }
 
@@ -106,7 +80,4 @@ public class EvalRunner implements ApplicationRunner {
         return value ? "пройден" : "не пройден";
     }
 
-    private static long elapsedMillis(long startedNanos) {
-        return (System.nanoTime() - startedNanos) / 1_000_000;
-    }
 }

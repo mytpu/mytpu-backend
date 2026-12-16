@@ -1,25 +1,37 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t.pipe';
+import { DateRange, DateRangeComponent } from '../../../ui/date-range/date-range.component';
 import { SelectComponent, SelectOption } from '../../../ui/select/select.component';
 import { ToggleComponent } from '../../../ui/toggle/toggle.component';
+import { Period } from '../admin-audit/admin-audit.period';
 
 export type SegmentFilter = 'all' | 'errors' | 'slow';
-export type PeriodFilter = 'today' | '24h' | '7d' | '30d';
 
 @Component({
   selector: 'app-audit-filters',
   standalone: true,
-  imports: [TPipe, SelectComponent, ToggleComponent],
+  imports: [TPipe, DateRangeComponent, SelectComponent, ToggleComponent],
   template: `
     <div class="filters-bar">
-      <app-select
-        size="sm"
-        icon="calendar"
-        [options]="periodOptions"
-        [value]="period()"
-        (valueChange)="periodChange.emit($event)"
+      <app-date-range
+        [from]="rangeFrom()"
+        [to]="rangeTo()"
+        [ariaLabel]="'mcp.audit.rangeLabel' | t"
+        (rangeChange)="rangeChange.emit($event)"
       />
+      <div class="period-presets" role="group" [attr.aria-label]="'mcp.audit.rangeLabel' | t">
+        @for (preset of periodPresets; track preset.value) {
+          <button
+            type="button"
+            class="preset-btn"
+            [class.active]="activePeriod() === preset.value"
+            (click)="presetChange.emit(preset.value)"
+          >
+            {{ preset.labelKey | t }}
+          </button>
+        }
+      </div>
       <app-select size="sm" [options]="clientOptions()" [value]="clientFilter()" (valueChange)="clientChange.emit($event)" />
       <app-select size="sm" [options]="toolOptions()" [value]="toolFilter()" (valueChange)="toolChange.emit($event)" />
 
@@ -66,6 +78,33 @@ export type PeriodFilter = 'today' | '24h' | '7d' | '30d';
       gap: var(--space-2);
       flex-wrap: wrap;
     }
+    .period-presets {
+      display: inline-flex;
+      gap: 2px;
+      padding: 2px;
+      border: 1px solid var(--border-tile);
+      border-radius: var(--radius-button);
+      background: var(--bg-tile);
+    }
+    .preset-btn {
+      padding: 5px var(--space-3);
+      border: none;
+      border-radius: calc(var(--radius-button) - 2px);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+    }
+    .preset-btn:hover {
+      color: var(--text-primary);
+    }
+    .preset-btn.active {
+      background: var(--bg-nested);
+      color: var(--text-primary);
+    }
     .segmented-control {
       display: flex;
       align-items: center;
@@ -109,7 +148,9 @@ export type PeriodFilter = 'today' | '24h' | '7d' | '30d';
 export class AuditFiltersComponent {
   private readonly i18n = inject(I18n);
 
-  readonly period = input<PeriodFilter>('today');
+  readonly rangeFrom = input.required<Date>();
+  readonly rangeTo = input.required<Date>();
+  readonly activePeriod = input<Period | null>(null);
   readonly clientFilter = input<string>('');
   readonly toolFilter = input<string>('');
   readonly segment = input<SegmentFilter>('all');
@@ -117,16 +158,19 @@ export class AuditFiltersComponent {
   readonly clients = input<string[]>([]);
   readonly tools = input<string[]>([]);
 
-  readonly periodChange = output<PeriodFilter>();
+  readonly rangeChange = output<DateRange>();
+  readonly presetChange = output<Period>();
   readonly clientChange = output<string>();
   readonly toolChange = output<string>();
   readonly segmentChange = output<SegmentFilter>();
   readonly liveWatchChange = output<boolean>();
 
-  readonly periodOptions: SelectOption<PeriodFilter>[] = (['today', '24h', '7d', '30d'] as const).map((value) => ({
-    value,
-    label: this.i18n.t(`mcp.audit.filterPeriod${value === 'today' ? 'Today' : value}`),
-  }));
+  readonly periodPresets: { value: Period; labelKey: string }[] = [
+    { value: 'today', labelKey: 'mcp.audit.presetToday' },
+    { value: '24h', labelKey: 'mcp.audit.preset24h' },
+    { value: '7d', labelKey: 'mcp.audit.preset7d' },
+    { value: '30d', labelKey: 'mcp.audit.preset30d' },
+  ];
   readonly clientOptions = computed(() => [
     { value: '', label: this.i18n.t('mcp.audit.filterClientAll') },
     ...this.clients().map((c) => ({ value: c, label: c })),

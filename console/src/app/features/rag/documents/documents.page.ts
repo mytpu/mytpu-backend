@@ -21,6 +21,9 @@ import { ToggleComponent } from '../../../ui/toggle/toggle.component';
 import { DocumentDeleteDialogComponent } from './document-delete-dialog.component';
 import { DocumentsApi } from './documents.api';
 import { DocumentRow } from './documents.model';
+import { DocumentsListState } from './documents.state';
+
+const PAGE = 50;
 
 @Component({
   selector: 'app-documents-page',
@@ -45,17 +48,30 @@ export class DocumentsPage implements OnInit {
   private readonly i18n = inject(I18n);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly listState = inject(DocumentsListState);
   readonly sessionStore = inject(SessionStore);
 
   readonly items = signal<DocumentRow[]>([]);
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
+  readonly page = signal<number>(1);
+  readonly hasMore = signal<boolean>(false);
 
   readonly searchQuery = signal<string>('');
   readonly statusFilter = signal<string>('active');
   readonly docToDelete = signal<DocumentRow | null>(null);
+  private cursors: (number | undefined)[] = [undefined];
 
   ngOnInit(): void {
+    const saved = this.listState.snapshot;
+    if (saved) {
+      this.searchQuery.set(saved.searchQuery);
+      this.statusFilter.set(saved.statusFilter);
+      this.page.set(saved.page);
+      this.cursors = saved.cursors.length ? [...saved.cursors] : [undefined];
+      this.items.set(saved.items);
+      this.hasMore.set(saved.hasMore);
+    }
     this.load(true);
   }
 
@@ -65,12 +81,14 @@ export class DocumentsPage implements OnInit {
       .list({
         q: this.searchQuery(),
         status: this.statusFilter(),
-        limit: 100,
+        before: this.cursors[this.page() - 1],
+        limit: PAGE + 1,
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (rows) => {
-          this.items.set(rows);
+          this.hasMore.set(rows.length > PAGE);
+          this.items.set(rows.slice(0, PAGE));
           this.loading.set(false);
           this.error.set(null);
         },
@@ -85,24 +103,57 @@ export class DocumentsPage implements OnInit {
     this.load(true);
   }
 
+  nextPage(): void {
+    const last = this.items().at(-1);
+    if (!last || !this.hasMore() || this.loading()) return;
+    this.cursors[this.page()] = last.id;
+    this.page.update((n) => n + 1);
+    this.items.set([]);
+    this.load(true);
+  }
+
+  prevPage(): void {
+    if (this.page() <= 1 || this.loading()) return;
+    this.page.update((n) => n - 1);
+    this.items.set([]);
+    this.load(true);
+  }
+
+  private resetPaging(): void {
+    this.page.set(1);
+    this.cursors = [undefined];
+    this.hasMore.set(false);
+  }
+
   onSearchChange(q: string): void {
     this.searchQuery.set(q);
+    this.resetPaging();
     this.load(false);
   }
 
   setStatusFilter(status: string): void {
     this.statusFilter.set(status);
+    this.resetPaging();
     this.load(false);
   }
 
   resetFilters(): void {
     this.searchQuery.set('');
     this.statusFilter.set('all');
+    this.resetPaging();
     this.load(true);
   }
 
   openDoc(id: number): void {
-    this.router.navigate(['/rag/documents', id]);
+    this.listState.save({
+      searchQuery: this.searchQuery(),
+      statusFilter: this.statusFilter(),
+      page: this.page(),
+      cursors: [...this.cursors],
+      items: [...this.items()],
+      hasMore: this.hasMore(),
+    });
+    this.router.navigate(['/rag/documents', id], { state: { fromDocuments: true } });
   }
 
   toggleStatus(doc: DocumentRow): void {
@@ -128,6 +179,7 @@ export class DocumentsPage implements OnInit {
       next: () => {
         this.docToDelete.set(null);
         this.items.update((list) => list.filter((x) => x.id !== doc.id));
+        if (this.items().length === 0 && this.page() > 1) this.prevPage();
       },
       error: () => this.error.set(this.i18n.t('rag.documents.errorDelete')),
     });

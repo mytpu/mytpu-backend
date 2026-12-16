@@ -69,3 +69,5 @@ mytpu:
       url: ${ASSISTANT_DB_URL:}
       username: ${ASSISTANT_DB_USER:assistant}
       password: ${assistant_db_password:}
+      prompt-price-per-million: ${ASSISTANT_EVAL_PROMPT_PRICE:0}
+      completion-price-per-million: ${ASSISTANT_EVAL_COMPLETION_PRICE:0}

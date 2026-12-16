@@ -17,6 +17,9 @@ interface CalendarDay {
   inMonth: boolean;
   isToday: boolean;
   isEdge: boolean;
+  isStart: boolean;
+  isEnd: boolean;
+  isSingle: boolean;
   isInRange: boolean;
 }
 
@@ -71,12 +74,17 @@ export class DateRangeComponent {
     const month = this.viewMonth();
     const first = startOfMonth(month);
     const start = addDays(first, -((first.getDay() + 6) % 7));
-    const from = this.draftFrom();
-    const to = this.draftTo();
+    const rawFrom = this.draftFrom();
+    const rawTo = this.draftTo();
+    const from = rawFrom && rawTo && rawFrom.getTime() > rawTo.getTime() ? rawTo : rawFrom;
+    const to = rawFrom && rawTo && rawFrom.getTime() > rawTo.getTime() ? rawFrom : rawTo;
+    const single = from !== null && to !== null && sameDay(from, to);
     const today = startOfDay(new Date());
     return Array.from({ length: 42 }, (_, i) => {
       const date = addDays(start, i);
       const time = date.getTime();
+      const isStart = from !== null && sameDay(date, from) && !single;
+      const isEnd = to !== null && sameDay(date, to) && !single;
       return {
         date,
         key: `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`,
@@ -84,9 +92,11 @@ export class DateRangeComponent {
         day: date.getDate(),
         inMonth: date.getMonth() === month.getMonth() && date.getFullYear() === month.getFullYear(),
         isToday: sameDay(date, today),
-        isEdge: (from !== null && sameDay(date, from)) || (to !== null && sameDay(date, to)),
-        isInRange: from !== null && to !== null && from.getTime() <= to.getTime()
-          && time >= from.getTime() && time <= to.getTime(),
+        isEdge: isStart || isEnd || single,
+        isStart,
+        isEnd,
+        isSingle: single && sameDay(date, from),
+        isInRange: from !== null && to !== null && time >= from.getTime() && time <= to.getTime(),
       };
     });
   });
@@ -127,11 +137,12 @@ export class DateRangeComponent {
     if (!from || this.draftTo()) {
       this.draftFrom.set(picked);
       this.draftTo.set(null);
-      this.error.set(null);
     } else {
-      this.draftTo.set(picked);
-      this.error.set(picked.getTime() < from.getTime() ? 'dateRange.invalidRange' : null);
+      const earlier = picked.getTime() < from.getTime();
+      this.draftFrom.set(earlier ? picked : from);
+      this.draftTo.set(earlier ? from : picked);
     }
+    this.error.set(null);
     if (picked.getMonth() !== this.viewMonth().getMonth() || picked.getFullYear() !== this.viewMonth().getFullYear()) {
       this.viewMonth.set(startOfMonth(picked));
     }
@@ -144,11 +155,10 @@ export class DateRangeComponent {
       return;
     }
     const to = this.draftTo() ?? from;
-    if (from.getTime() > to.getTime()) {
-      this.error.set('dateRange.invalidRange');
-      return;
-    }
-    this.rangeChange.emit({ from: startOfDay(from), to: endOfDay(to) });
+    const start = from.getTime() <= to.getTime() ? from : to;
+    const end = from.getTime() <= to.getTime() ? to : from;
+    this.error.set(null);
+    this.rangeChange.emit({ from: startOfDay(start), to: endOfDay(end) });
     this.open.set(false);
   }
 }

@@ -44,6 +44,8 @@ export class AdminAuditPage implements OnInit {
   readonly loadingMore = signal<boolean>(false);
   readonly hasMore = signal<boolean>(false);
   readonly error = signal<string | null>(null);
+  readonly exporting = signal<boolean>(false);
+  readonly exportError = signal<string | null>(null);
   readonly expanded = signal<ReadonlySet<number>>(new Set());
 
   readonly actorFilter = signal<string>('');
@@ -176,5 +178,44 @@ export class AdminAuditPage implements OnInit {
     this.typeFilter.set('');
     this.activePeriod.set('today');
     this.applyRange(rangeForPeriod('today'));
+  }
+
+  exportCsv(): void {
+    const from = this.rangeFrom();
+    const to = this.rangeTo();
+    if (from.getTime() > to.getTime()) {
+      this.rangeError.set('mcp.adminAudit.rangeError');
+      return;
+    }
+    this.exporting.set(true);
+    this.exportError.set(null);
+    this.api
+      .downloadCsv({
+        from: from.toISOString(),
+        to: to.toISOString(),
+        actor: this.actorFilter() || undefined,
+        type: this.typeFilter() || undefined,
+      })
+      .subscribe({
+        next: (csv) => {
+          this.exporting.set(false);
+          this.downloadCsvFile(csv);
+        },
+        error: () => {
+          this.exporting.set(false);
+          this.exportError.set(this.i18n.t('mcp.adminAudit.exportError'));
+        },
+      });
+  }
+
+  private downloadCsvFile(csv: string): void {
+    const content = csv.startsWith('\uFEFF') ? csv : '\uFEFF' + csv;
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `admin-audit-${new Date().toISOString().substring(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 }

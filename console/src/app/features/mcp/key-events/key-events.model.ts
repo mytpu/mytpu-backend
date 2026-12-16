@@ -26,6 +26,12 @@ export interface DecoyGroupView {
   members: string[];
 }
 
+export interface SuspendedKeyInfo {
+  id: string;
+  owner: string;
+  prefix: string;
+}
+
 export interface EventBadgeInfo {
   labelKey: string;
   kind: BadgeKind;
@@ -49,6 +55,34 @@ export const EVENT_BADGES: Record<string, EventBadgeInfo> = {
 
 export function getEventBadge(event: string): EventBadgeInfo {
   return EVENT_BADGES[event] ?? { labelKey: event, kind: 'neutral' };
+}
+
+export function countEvents(events: KeyEventView[], ...names: string[]): number {
+  return events.filter((e) => names.includes(e.event)).length;
+}
+
+export function findDecoyEvent(events: KeyEventView[]): KeyEventView | null {
+  return events.find((e) => e.event === 'key.decoy_used') ?? null;
+}
+
+export function suspendedGroupKeys(events: KeyEventView[], allKeys: KeyView[]): SuspendedKeyInfo[] {
+  const keyMap = new Map<string, KeyView>();
+  for (const k of allKeys) keyMap.set(k.id, k);
+  const decoyId = findDecoyEvent(events)?.clientId;
+  const seen = new Set<string>();
+  const list: SuspendedKeyInfo[] = [];
+  for (const e of events) {
+    if (e.event !== 'key.group_suspended' || seen.has(e.clientId)) continue;
+    if (decoyId && !e.detail?.includes(`decoy=${decoyId}`)) continue;
+    seen.add(e.clientId);
+    const found = keyMap.get(e.clientId);
+    list.push({
+      id: e.clientId,
+      owner: e.owner || found?.owner || e.clientId,
+      prefix: found?.keyPrefix || 'mtpu_…',
+    });
+  }
+  return list;
 }
 
 export function mergeDecoyKeys(allKeys: KeyView[], events: KeyEventView[]): KeyView[] {

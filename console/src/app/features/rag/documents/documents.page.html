@@ -115,6 +115,26 @@
       </table>
     </app-card>
 
+    <div class="pager">
+      <app-button
+        kind="outline"
+        size="sm"
+        [disabled]="page() === 1 || loading()"
+        (btnClick)="prevPage()"
+      >
+        {{ 'rag.documents.prev' | t }}
+      </app-button>
+      <span class="pager-label">{{ 'rag.documents.page' | t: { page: page() } }}</span>
+      <app-button
+        kind="outline"
+        size="sm"
+        [disabled]="!hasMore() || loading()"
+        (btnClick)="nextPage()"
+      >
+        {{ 'rag.documents.next' | t }}
+      </app-button>
+    </div>
+
     <div class="bottom-note">
       <app-icon name="lock" [size]="16" />
       <span>{{ 'rag.documents.noteAccess' | t }}</span>

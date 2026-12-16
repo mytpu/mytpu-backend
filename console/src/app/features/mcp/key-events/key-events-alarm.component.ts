@@ -3,13 +3,7 @@ import { TPipe } from '../../../core/i18n/t.pipe';
 import { BadgeComponent } from '../../../ui/badge/badge.component';
 import { ButtonComponent } from '../../../ui/button/button.component';
 import { IconComponent } from '../../../ui/icon/icon.component';
-import { KeyEventView } from './key-events.model';
-
-export interface SuspendedKeyInfo {
-  id: string;
-  owner: string;
-  prefix: string;
-}
+import { KeyEventView, SuspendedKeyInfo } from './key-events.model';
 
 @Component({
   selector: 'app-key-events-alarm',

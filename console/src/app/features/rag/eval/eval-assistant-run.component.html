@@ -1,0 +1,117 @@
+@if (run(); as r) {
+  <app-card [label]="'rag.eval.assistant.lastRunTitle' | t" icon="chart">
+    <div class="run-panel">
+      <div class="run-head">
+        <app-badge [kind]="statusKind(r.status)">{{ 'rag.eval.assistant.status.' + r.status | t }}</app-badge>
+        <span class="run-meta">
+          {{ formatDateTime(r.finishedAt || r.at) }} — {{ 'rag.eval.assistant.questionsCount' | t: { count: r.total } }}
+        </span>
+      </div>
+
+      @if (r.status === 'running') {
+        <p class="run-hint">{{ 'rag.eval.assistant.runningHint' | t }}</p>
+      } @else if (r.status === 'failed') {
+        <p class="run-hint is-failed">
+          {{ 'rag.eval.assistant.runFailed' | t }}
+          @if (detail()?.errorCode; as code) {
+            <code>{{ code }}</code>
+          }
+        </p>
+      } @else {
+        <div class="stats-row">
+          <div class="stat-tile">
+            <span class="stat-label">{{ 'rag.eval.assistant.statTool' | t }}</span>
+            <span class="stat-value">{{ percent(r.toolRate) }}</span>
+            <app-badge [kind]="r.toolThresholdMet ? 'ok' : 'warn'">
+              {{ (r.toolThresholdMet ? 'rag.eval.assistant.thresholdMet' : 'rag.eval.assistant.thresholdLow') | t }}
+            </app-badge>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">{{ 'rag.eval.assistant.statArgs' | t }}</span>
+            <span class="stat-value">{{ percent(r.argsRate) }}</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">{{ 'rag.eval.assistant.statAnswer' | t }}</span>
+            <span class="stat-value">{{ percent(r.answerRate) }}</span>
+            <app-badge [kind]="r.answerThresholdMet ? 'ok' : 'warn'">
+              {{ (r.answerThresholdMet ? 'rag.eval.assistant.thresholdMet' : 'rag.eval.assistant.thresholdLow') | t }}
+            </app-badge>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">{{ 'rag.eval.assistant.statDirect' | t }}</span>
+            <span class="stat-value">{{ percent(r.directRate) }}</span>
+            <app-badge [kind]="r.directThresholdMet ? 'ok' : 'warn'">
+              {{ (r.directThresholdMet ? 'rag.eval.assistant.thresholdMet' : 'rag.eval.assistant.thresholdLow') | t }}
+            </app-badge>
+          </div>
+        </div>
+
+        <div class="run-summary">
+          <span>{{ 'rag.eval.assistant.errorsCount' | t: { count: r.errors ?? 0 } }}</span>
+          <span>{{ 'rag.eval.assistant.latency' | t: { avg: r.averageMillis ?? 0, p95: r.p95Millis ?? 0 } }}</span>
+          <span>{{ 'rag.eval.assistant.tokens' | t: { prompt: r.promptTokens ?? 0, completion: r.completionTokens ?? 0 } }}</span>
+        </div>
+
+        @if (detail()?.report) {
+          <div class="misses-title">{{ 'rag.eval.assistant.missesTitle' | t: { count: misses().length } }}</div>
+          @if (misses().length === 0) {
+            <p class="run-hint">{{ 'rag.eval.assistant.noMisses' | t }}</p>
+          } @else {
+            <div class="table-wrap">
+              <table class="misses-table">
+                <colgroup>
+                  <col class="col-question" />
+                  <col class="col-failures" />
+                  <col class="col-expected" />
+                  <col class="col-calls" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>{{ 'rag.eval.assistant.colQuestion' | t }}</th>
+                    <th>{{ 'rag.eval.assistant.colFailures' | t }}</th>
+                    <th>{{ 'rag.eval.assistant.colExpected' | t }}</th>
+                    <th>{{ 'rag.eval.assistant.colCalls' | t }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of misses(); track row.question.id) {
+                    <tr>
+                      <td>
+                        <span class="mono q-id">{{ row.question.id }}</span>
+                        <div class="q-text">{{ row.question.question }}</div>
+                      </td>
+                      <td>
+                        <div class="fail-list">
+                          @if (row.error) {
+                            <span class="fail-chip">{{ 'rag.eval.assistant.failError' | t: { code: row.error } }}</span>
+                          }
+                          @if (!row.toolCorrect) {
+                            <span class="fail-chip">{{ 'rag.eval.assistant.failTool' | t }}</span>
+                          }
+                          @if (row.argsChecked && !row.argsCorrect) {
+                            <span class="fail-chip">{{ 'rag.eval.assistant.failArgs' | t }}</span>
+                          }
+                          @if (row.answerChecked && !row.answerCorrect) {
+                            <span class="fail-chip">{{ 'rag.eval.assistant.failAnswer' | t }}</span>
+                          }
+                        </div>
+                      </td>
+                      <td>
+                        <span class="mono">{{ row.question.tool || '—' }}</span>
+                        <div class="cell-note">{{ formatArgs(row.question.args) }}</div>
+                      </td>
+                      <td>
+                        <span class="mono">{{ formatCalls(row.calls) }}</span>
+                        <div class="cell-note">{{ row.outcome }}</div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+      }
+    </div>
+  </app-card>
+}
