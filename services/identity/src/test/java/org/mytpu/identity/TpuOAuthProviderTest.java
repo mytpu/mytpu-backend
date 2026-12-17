@@ -7,6 +7,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -65,5 +66,18 @@ class TpuOAuthProviderTest {
 
         assertThatThrownBy(() -> provider.exchange("code", "state", VERIFIER))
                 .isInstanceOf(OAuthProvider.Failure.class);
+    }
+
+    @Test
+    void buildsPhotoUrlFromLichnostId() throws Exception {
+        TpuOAuthProvider provider = provider("""
+                {"user_id":42,"full_name":"Fixture Student","email":"test@example.invalid","lichnost_id":697085}
+                """, 200);
+
+        OAuthProvider.Profile profile = provider.profile(
+                new OAuthProvider.Tokens("access", "refresh", Instant.now().plusSeconds(600)));
+
+        assertThat(profile.photo())
+                .isEqualTo("https://staff.tpu.ru/personal/show-photo-personality?lid=697085");
     }
 }

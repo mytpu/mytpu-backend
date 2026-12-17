@@ -1,5 +1,6 @@
 # Подключается как /etc/mytpu/academic-routes/academic.caddy после проверки учебного API.
-@academic path /api/ai/academic/schedule /api/ai/academic/attendance /api/ai/academic/grades
+# Один маршрут на все учебные ресурсы: новые поля не требуют правки Caddy.
+@academic path /api/ai/academic/*
 handle @academic {
 	route {
 		forward_auth https://127.0.0.1:8084 {

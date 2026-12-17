@@ -71,7 +71,7 @@ class AcademicCredentialsControllerTest {
 
     @Test
     void rejectsPlaintextUntrustedCallerAndOtherApplicationBeforeRefresh() throws Exception {
-        String id = sessions.open(new Sessions.Identity(new OAuthProvider.Profile("user", "", ""),
+        String id = sessions.open(new Sessions.Identity(new OAuthProvider.Profile("user", "", "", null),
                 new OAuthProvider.Tokens("expired", "refresh", Instant.EPOCH), "other-app"), true);
 
         mvc.perform(post(PATH).header(SERVICE_HEADER, serviceKey).header(APPLICATION_HEADER, APPLICATION)
@@ -92,7 +92,7 @@ class AcademicCredentialsControllerTest {
     }
 
     private String session(String owner, String token, String application, boolean mobile) {
-        return sessions.open(new Sessions.Identity(new OAuthProvider.Profile(owner, "", ""),
+        return sessions.open(new Sessions.Identity(new OAuthProvider.Profile(owner, "", "", null),
                 new OAuthProvider.Tokens(token, "refresh", Instant.now().plusSeconds(120)), application), mobile);
     }
 }

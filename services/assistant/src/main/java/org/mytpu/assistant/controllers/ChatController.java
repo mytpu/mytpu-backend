@@ -32,23 +32,18 @@ public class ChatController {
     @PostMapping("/chat")
     public ChatResponse chat(@RequestBody(required = false) ChatRequest chatRequest, HttpServletRequest request) {
         validator.validate(chatRequest);
-        ChatLimits.Permit permit = limits.acquire(request);
-        String owner;
-        try {
-            owner = session.owner(request);
-        } catch (RuntimeException e) {
-            permit.release();
-            throw e;
-        }
+        String owner = session.owner(request);
+        ChatLimits.Permit permit = limits.acquire(request, owner);
         return chatService.chat(chatRequest, owner, permit::release);
     }
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<?>> streamChat(@RequestBody(required = false) ChatRequest chatRequest, HttpServletRequest request) {
         validator.validate(chatRequest);
-        ChatLimits.Permit permit = limits.acquire(request);
+        String owner = session.owner(request);
+        ChatLimits.Permit permit = limits.acquire(request, owner);
         try {
-            return chatService.streamChat(chatRequest, session.owner(request)).doFinally(signal -> permit.release());
+            return chatService.streamChat(chatRequest, owner).doFinally(signal -> permit.release());
         } catch (RuntimeException e) {
             permit.release();
             throw e;

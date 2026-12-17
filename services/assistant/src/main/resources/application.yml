@@ -46,8 +46,13 @@ mytpu:
   chat:
     max-message-chars: 4000
     max-body-bytes: 16384
-    max-concurrent: 4
-    per-ip-per-minute: 20
+    # Модель на ml-server по умолчанию держит 8 одновременных запросов; лишние вопросы ждут место 15 с,
+    # а не получают 429 сразу. Вошедшему студенту лимит считается по пользователю (зал может быть за одним NAT),
+    # лимит адреса — для запросов без сессии.
+    max-concurrent: 8
+    per-ip-per-minute: 120
+    per-user-per-minute: 20
+    queue-wait-seconds: 15
     # Прокси перед assistant (CIDR или адреса через запятую); пусто — X-Forwarded-For не учитывается
     trusted-proxies: ${TRUSTED_PROXIES:}
   assistant:

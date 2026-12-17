@@ -7,14 +7,16 @@ server:
     include-stacktrace: never
   tomcat:
     max-http-form-post-size: 4KB
-    max-connections: 100
-    accept-count: 20
-    threads:
-      max: 24
-      min-spare: 4
+    # 100 студентов одновременно входят и открывают расписание: каждое учебное обращение Caddy и шлюз
+    # проверяют через /api/auth/session, поэтому запас соединений и виртуальные потоки вместо 24 платформенных.
+    max-connections: 2000
+    accept-count: 300
     accesslog:
       enabled: false
 spring:
+  threads:
+    virtual:
+      enabled: true
   config:
     import: optional:configtree:/run/secrets/
 

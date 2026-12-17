@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +27,11 @@ class TpuOAuthProvider implements OAuthProvider {
     private static final URI TPU = URI.create("https://oauth.tpu.ru");
     private static final int MAX_RESPONSE = 64 * 1024;
 
-    private final Semaphore providerCalls = new Semaphore(8);
+    /**
+     * Вход в аудитории: обмен кода и профиль ждут место до 10 секунд, а не отдают login_error девятому
+     * одновременному пользователю. Сам провайдер ТПУ не нагружаем больше 32 параллельными вызовами.
+     */
+    private final Semaphore providerCalls = new Semaphore(32);
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(4))
             .followRedirects(HttpClient.Redirect.NEVER)
@@ -75,7 +80,11 @@ class TpuOAuthProvider implements OAuthProvider {
     public Profile profile(Tokens tokens) {
         JsonNode body = send(request(base.resolve("/user"))
                 .header("Authorization", "Bearer " + tokens.access()).GET().build());
-        return new Profile(field(body, "user_id"), field(body, "full_name"), body.path("email").asText(""));
+        String lichnostId = body.path("lichnost_id").asText("");
+        String photo = lichnostId.isBlank() ? null
+                : "https://staff.tpu.ru/personal/show-photo-personality?lid="
+                        + URLEncoder.encode(lichnostId, StandardCharsets.UTF_8);
+        return new Profile(field(body, "user_id"), field(body, "full_name"), body.path("email").asText(""), photo);
     }
 
     @Override
@@ -107,7 +116,14 @@ class TpuOAuthProvider implements OAuthProvider {
     }
 
     private JsonNode send(HttpRequest request) {
-        if (!providerCalls.tryAcquire()) {
+        boolean acquired;
+        try {
+            acquired = providerCalls.tryAcquire(10, TimeUnit.SECONDS);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new Failure(false);
+        }
+        if (!acquired) {
             throw new Failure(false);
         }
         try {
