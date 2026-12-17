@@ -141,7 +141,7 @@ class AcademicMockControllerTest {
         assertThat(attendance.items().isEmpty()).isTrue();
         var absences = (AcademicMockData.Answer) controller.read("absences", web).getBody();
         assertThat(absences.items()).isEqualTo(json().readTree("""
-                [{"subject":"Математический анализ","absence":2,"absenceAll":4}]
+                [{"subject":"Математический анализ","absence":2,"absenceAll":4,"kind":"Экзамен"}]
                 """));
     }
 
@@ -198,6 +198,12 @@ class AcademicMockControllerTest {
         sessionApp = "cli_demo";
         assertThat(mcpCall(WEB, "cli_demo", true, "{\"resource\":\"grades\",\"studentId\":\"demo-student-2\"}", true)
                 .getContentAsString()).contains("invalid_arguments").doesNotContain("\"score\":72");
+        assertThat(mcpCall(WEB, "cli_demo", true, "{\"resource\":\"schedule\",\"date\":\"2026-12-14\"}", true)
+                .getContentAsString()).contains("\"source\":\"mock\"", "\"dayOfWeek\":\"MONDAY\"");
+        assertThat(mcpCall(WEB, "cli_demo", true, "{\"resource\":\"schedule\",\"date\":\"2026-02-30\"}", true)
+                .getContentAsString()).contains("invalid_arguments");
+        assertThat(mcpCall(WEB, "cli_demo", true, "{\"resource\":\"grades\",\"date\":\"2026-12-14\"}", true)
+                .getContentAsString()).contains("invalid_arguments");
         when(keyStore.lookup(APP_KEY)).thenReturn(new KeyLookup(KeyLookup.Status.NOT_FOUND, null));
         assertThat(mcpCall(MOBILE, "cli_demo", true, "{\"resource\":\"grades\"}", false).getStatus()).isEqualTo(401);
     }

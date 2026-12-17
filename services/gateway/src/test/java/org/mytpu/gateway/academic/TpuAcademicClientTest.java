@@ -27,6 +27,17 @@ class TpuAcademicClientTest {
               "schedule":{"items":"/data","fields":{"start":"/begin","end":"/finish","subject":"/name","room":"/room"}}
             }
             """;
+    private static final String LIVE_CONTRACT = """
+            {
+              "profile":{"ownerId":"/user_id","studyInfoPath":"/student/info-study","studentId":"/data/studies/0/id","semester":"/data/studies/0/study/current/semester"},
+              "grades":{"mode":"tpu_checkpoints","items":"/data","fields":{"subject":"/subject/name"},"checkpoints":"/checkpoints","checkpointScore":"/summary/score","checkpointLimit":"/summary/limit"},
+              "attendance":{"mode":"empty"},
+              "absences":{"items":"/data","fields":{"subject":"/name","absence":"/absence","absenceAll":"/absence_all"}},
+              "schedule":{"path":"/rasp/event","optionalRoom":true,"items":"/event","fields":{
+                "start":"/start","end":"/end","subject":"/disciplina/0/full_name","room":"/place/nomer",
+                "building":"/place/korpus","teacher":"/lichnost/*/title","kind":"/tip/full_name"}}
+            }
+            """;
     private static final URI IDENTITY = URI.create("https://identity.example.test/internal/academic/credentials");
     private static final URI SESSION = URI.create("https://identity.example.test/api/auth/session");
     private static final URI PROFILE = URI.create("https://api.tpu.ru/v2/auth/user?access_token=test-access&apiKey=test-app");
@@ -92,19 +103,8 @@ class TpuAcademicClientTest {
 
     @Test
     void readsLiveTpuStudyInfoCheckpointsRaspEventAndEmptyAttendance() {
-        String liveContract = """
-                {
-                  "profile":{"ownerId":"/user_id","studyInfoPath":"/student/info-study","studentId":"/data/studies/0/id","semester":"/data/studies/0/study/current/semester"},
-                  "grades":{"mode":"tpu_checkpoints","items":"/data","fields":{"subject":"/subject/name"},"checkpoints":"/checkpoints","checkpointScore":"/summary/score","checkpointLimit":"/summary/limit"},
-                  "attendance":{"mode":"empty"},
-                  "absences":{"items":"/data","fields":{"subject":"/name","absence":"/absence","absenceAll":"/absence_all"}},
-                  "schedule":{"path":"/rasp/event","optionalRoom":true,"items":"/event","fields":{
-                    "start":"/start","end":"/end","subject":"/disciplina/0/full_name","room":"/place/nomer",
-                    "building":"/place/korpus","teacher":"/lichnost/*/title","kind":"/tip/full_name"}}
-                }
-                """;
         var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
-                "test-app", "test-signing", liveContract, json, transport, new ClientRateLimit(100));
+                "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));
 
         request.removeHeader("X-MyTPU-Session");
         request.addHeader("X-MyTPU-Session", "b".repeat(43));
@@ -167,6 +167,107 @@ class TpuAcademicClientTest {
                    "room":"","building":"","teacher":"","kind":""}
                 ]
                 """));
+    }
+
+    @Test
+    void selectsRequestedScheduleWeekAndSignsDateRange() {
+        authenticate("student-owner");
+        request.addParameter("date", "2026-12-16");
+        request.setQueryString("date=2026-12-16");
+        var from = "2026-12-14 00:00:00";
+        var to = "2026-12-20 23:59:59";
+        var sig = TpuAcademicClient.signature(
+                Map.of("date_start", from, "date_end", to, "request", "DEMO"), "test-signing");
+        var rasp = URI.create("https://api.tpu.ru/v2/client/rasp/event/list"
+                + "?access_token=test-access&apiKey=test-app"
+                + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00"
+                + "&request=DEMO&sig=" + sig);
+        when(transport.request(rasp, "GET", Map.of())).thenReturn(json.readTree("{\"data\":[]}"));
+        when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
+                "{\"id\":\"student-owner\",\"applicationId\":\"registered-app\"}"));
+
+        var answer = client.read(request, "schedule", "registered-app");
+        assertThat(answer.items()).isEqualTo(json.readTree("[]"));
+        verify(transport).request(rasp, "GET", Map.of());
+    }
+
+    @Test
+    void sendsRequestedWeekToRaspEventWithoutRequestAndSignature() {
+        var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
+                "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));
+        request.addHeader("X-MyTPU-Session", "b".repeat(43));
+        request.addParameter("date", "2026-12-16");
+        request.setQueryString("date=2026-12-16");
+        when(transport.request(eq(IDENTITY), eq("POST"), any())).thenReturn(json.readTree(
+                "{\"ownerId\":\"505601\",\"accessToken\":\"test-access\"}"));
+        when(transport.request(PROFILE, "GET", Map.of())).thenReturn(json.readTree(
+                "{\"user_id\":505601,\"lichnost_id\":505601}"));
+        when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
+                "{\"id\":\"505601\",\"applicationId\":\"registered-app\"}"));
+        var rasp = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app"
+                + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00");
+        when(transport.request(rasp, "GET", Map.of())).thenReturn(json.readTree("{\"event\":[]}"));
+
+        assertThat(liveClient.read(request, "schedule", "registered-app").items()).isEqualTo(json.readTree("[]"));
+        verify(transport).request(rasp, "GET", Map.of());
+    }
+
+    @Test
+    void fillsGradeAndAbsenceKindsFromStudyPlanAndCachesIt() {
+        var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
+                "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));
+        request.addHeader("X-MyTPU-Session", "b".repeat(43));
+        when(transport.request(eq(IDENTITY), eq("POST"), any())).thenReturn(json.readTree(
+                "{\"ownerId\":\"505601\",\"accessToken\":\"test-access\"}"));
+        when(transport.request(PROFILE, "GET", Map.of())).thenReturn(json.readTree(
+                "{\"user_id\":505601,\"lichnost_id\":505601}"));
+        when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
+                "{\"id\":\"505601\",\"applicationId\":\"registered-app\"}"));
+        var studyInfo = URI.create("https://api.tpu.ru/v2/student/info-study"
+                + "?access_token=test-access&apiKey=test-app");
+        when(transport.request(studyInfo, "GET", Map.of())).thenReturn(json.readTree("""
+                {"data":{"studies":[{"id":203904,"study":{"current":{"semester":3}},
+                  "gruppa":{"plan_id":32865}}]}}
+                """));
+        var plan = URI.create("https://up.tpu.ru/up-viewer/ru/rs/up/UPContentBySemestr/32865");
+        when(transport.request(plan, "GET", Map.of())).thenReturn(json.readTree("""
+                {"plan":{"rows":[
+                  {"name":"Семестр 3","index":"","attestZach":"3","attestEkz":"","attestKP":"","attestKR":""},
+                  {"name":"Физика","index":"Б1.1","attestZach":"3","attestEkz":"","attestKP":"","attestKR":""},
+                  {"name":"Математика","index":"Б1.2","attestZach":"3*","attestEkz":"","attestKP":"","attestKR":""},
+                  {"name":"Химия","index":"Б1.3","attestZach":"","attestEkz":"3","attestKP":"","attestKR":""}
+                ]}}
+                """));
+        var journals = URI.create("https://api.tpu.ru/v2/client/student/attestation/journals"
+                + "?access_token=test-access&apiKey=test-app&semester=3&student_id=203904");
+        when(transport.request(journals, "GET", Map.of())).thenReturn(json.readTree("""
+                {"data":[
+                  {"subject":{"name":"Физика","semester":3},"checkpoints":[{"summary":{"score":80,"limit":100}}]},
+                  {"subject":{"name":"Математика","semester":3},"checkpoints":[{"summary":{"score":70,"limit":100}}]},
+                  {"subject":{"name":"Химия","semester":3},"checkpoints":[{"summary":{"score":90,"limit":100}}]},
+                  {"subject":{"name":"Без плана","semester":3},"checkpoints":[{"summary":{"score":60,"limit":100}}]},
+                  {"subject":{"name":"Физика","semester":1},"checkpoints":[{"summary":{"score":60,"limit":100}}]}
+                ]}
+                """));
+        var absence = URI.create("https://api.tpu.ru/v2/client/student/attestation/absence"
+                + "?access_token=test-access&apiKey=test-app&semester=3&student_id=203904");
+        when(transport.request(absence, "GET", Map.of())).thenReturn(json.readTree("""
+                {"data":[{"name":"Физика","absence":2,"absence_all":5},
+                         {"name":"Без плана","absence":1,"absence_all":4}]}
+                """));
+
+        assertThat(liveClient.read(request, "grades", "registered-app").items()).isEqualTo(json.readTree("""
+                [{"subject":"Физика","score":80,"maxScore":100,"kind":"Зачёт"},
+                 {"subject":"Математика","score":70,"maxScore":100,"kind":"Дифференцированный зачёт"},
+                 {"subject":"Химия","score":90,"maxScore":100,"kind":"Экзамен"},
+                 {"subject":"Без плана","score":60,"maxScore":100},
+                 {"subject":"Физика","score":60,"maxScore":100}]
+                """));
+        assertThat(liveClient.read(request, "absences", "registered-app").items()).isEqualTo(json.readTree("""
+                [{"subject":"Физика","absence":2,"absenceAll":5,"kind":"Зачёт"},
+                 {"subject":"Без плана","absence":1,"absenceAll":4}]
+                """));
+        verify(transport, org.mockito.Mockito.times(1)).request(plan, "GET", Map.of());
     }
 
     @Test

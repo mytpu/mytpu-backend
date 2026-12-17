@@ -81,7 +81,9 @@ final class AcademicFixtureSchema {
                 case "absences" -> {
                     JsonNode absence = row.path("absence");
                     JsonNode all = row.path("absenceAll");
-                    require(fields(row, "subject", "absence", "absenceAll")
+                    boolean keys = (row.size() == 3 || row.size() == 4)
+                            && row.has("subject") && row.has("absence") && row.has("absenceAll");
+                    require(keys && (!row.has("kind") || (text(row, "kind") && !row.path("kind").asText().isBlank()))
                             && absence.isIntegralNumber() && absence.canConvertToInt() && absence.asInt() >= 0
                             && all.isIntegralNumber() && all.canConvertToInt() && all.asInt() >= 0, resource);
                 }

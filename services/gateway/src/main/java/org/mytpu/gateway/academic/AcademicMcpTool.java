@@ -1,5 +1,8 @@
 package org.mytpu.gateway.academic;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import org.mytpu.gateway.access.ApiClient;
 import org.mytpu.gateway.access.McpKeyFilter;
@@ -66,8 +69,10 @@ class AcademicMcpTool implements McpRequestTool {
                 .put("description", messages.text("academic_read.description"));
         var schema = entry.putObject("inputSchema").put("type", "object").put("additionalProperties", false);
         schema.putArray("required").add("resource");
-        var resources = schema.putObject("properties").putObject("resource").put("type", "string").putArray("enum");
+        var properties = schema.putObject("properties");
+        var resources = properties.putObject("resource").put("type", "string").putArray("enum");
         AcademicMockData.RESOURCES.forEach(resources::add);
+        properties.putObject("date").put("type", "string").put("format", "date");
         entry.putObject("annotations").put("readOnlyHint", true);
         return entry;
     }
@@ -97,7 +102,7 @@ class AcademicMcpTool implements McpRequestTool {
         try {
             String owner = session.requireOwner(request, appClientId);
             String resource = arguments == null ? "" : arguments.path("resource").asText("");
-            if (arguments == null || arguments.size() != 1 || !AcademicMockData.RESOURCES.contains(resource)) {
+            if (!validArguments(arguments, resource)) {
                 return error("invalid_arguments");
             }
             JsonNode items = data.items(owner, resource);
@@ -121,6 +126,20 @@ class AcademicMcpTool implements McpRequestTool {
                 && !client.deniedTools().contains(NAME) && !client.deniedFields().containsKey(NAME)
                 && control.mode() != GatewayControl.Mode.INTERNAL_ONLY && control.toolEnabled(NAME)
                 && catalog.active(integration);
+    }
+
+    private static boolean validArguments(JsonNode arguments, String resource) {
+        if (arguments == null || !arguments.isObject() || !AcademicMockData.RESOURCES.contains(resource)) return false;
+        if (arguments.size() == 1) return true;
+        if (!"schedule".equals(resource) || arguments.size() != 2 || !arguments.has("date")) return false;
+        JsonNode date = arguments.path("date");
+        if (!date.isString()) return false;
+        try {
+            LocalDate.parse(date.asText());
+        } catch (DateTimeParseException failure) {
+            return false;
+        }
+        return true;
     }
 
     private ObjectNode error(String code) {
