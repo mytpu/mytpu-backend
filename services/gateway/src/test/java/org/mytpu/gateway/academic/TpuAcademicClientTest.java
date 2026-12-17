@@ -11,6 +11,9 @@ import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.mytpu.gateway.runtime.ClientRateLimit;
 import org.junit.jupiter.api.Test;
@@ -38,6 +41,10 @@ class TpuAcademicClientTest {
                 "building":"/place/korpus","teacher":"/lichnost/*/title","kind":"/tip/full_name"}}
             }
             """;
+    private static final String LIST_CONTRACT = LIVE_CONTRACT
+            .replace("\"ownerId\":\"/user_id\"", "\"ownerId\":\"/user_id\",\"scheduleRequest\":\"/group\"")
+            .replace("\"path\":\"/rasp/event\"", "\"path\":\"/client/rasp/event/list\"")
+            .replace("\"items\":\"/event\"", "\"items\":\"/data\"");
     private static final URI IDENTITY = URI.create("https://identity.example.test/internal/academic/credentials");
     private static final URI SESSION = URI.create("https://identity.example.test/api/auth/session");
     private static final URI PROFILE = URI.create("https://api.tpu.ru/v2/auth/user?access_token=test-access&apiKey=test-app");
@@ -275,6 +282,73 @@ class TpuAcademicClientTest {
         String unsafe = CONTRACT.replace("\"profile\":{", "\"profile\":{\"studyInfoPath\":\"https://evil.test/x\",");
         assertThatThrownBy(() -> new TpuAcademicContract(unsafe, json))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void servesTheSameGroupScheduleFromCacheForTheWholeAudience() {
+        var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
+                "test-app", "test-signing", LIST_CONTRACT, json, transport, new ClientRateLimit(100));
+        request.addHeader("X-MyTPU-Session", "b".repeat(43));
+        request.addParameter("date", "2026-12-16");
+        request.setQueryString("date=2026-12-16");
+        when(transport.request(eq(IDENTITY), eq("POST"), any())).thenReturn(json.readTree(
+                "{\"ownerId\":\"505601\",\"accessToken\":\"test-access\"}"));
+        when(transport.request(PROFILE, "GET", Map.of())).thenReturn(json.readTree(
+                "{\"user_id\":505601,\"group\":\"G-1\"}"));
+        when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
+                "{\"id\":\"505601\",\"applicationId\":\"registered-app\"}"));
+        var from = "2026-12-14 00:00:00";
+        var to = "2026-12-20 23:59:59";
+        var sig = TpuAcademicClient.signature(
+                Map.of("date_start", from, "date_end", to, "request", "G-1"), "test-signing");
+        var rasp = URI.create("https://api.tpu.ru/v2/client/rasp/event/list"
+                + "?access_token=test-access&apiKey=test-app"
+                + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00"
+                + "&request=G-1&sig=" + sig);
+        when(transport.request(rasp, "GET", Map.of())).thenReturn(json.readTree("{\"data\":[]}"));
+
+        assertThat(liveClient.read(request, "schedule", "registered-app").items()).isEqualTo(json.readTree("[]"));
+        assertThat(liveClient.read(request, "schedule", "registered-app").items()).isEqualTo(json.readTree("[]"));
+
+        verify(transport, org.mockito.Mockito.times(1)).request(rasp, "GET", Map.of());
+    }
+
+    @Test
+    void audienceBurstWaitsForASlotInsteadOfFailingImmediately() throws Exception {
+        var queueTransport = mock(AcademicJsonTransport.class);
+        var limited = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
+                "test-app", "test-signing", CONTRACT, json, queueTransport, new ClientRateLimit(100),
+                1, 150, 100);
+        MockHttpServletRequest first = new MockHttpServletRequest();
+        first.addHeader("X-MyTPU-Session", "b".repeat(43));
+        MockHttpServletRequest second = new MockHttpServletRequest();
+        second.addHeader("X-MyTPU-Session", "b".repeat(43));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(queueTransport.request(eq(IDENTITY), eq("POST"), any())).thenAnswer(call -> {
+            entered.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return json.readTree("{\"ownerId\":\"student-owner\",\"accessToken\":\"test-access\"}");
+        });
+        when(queueTransport.request(PROFILE, "GET", Map.of())).thenReturn(json.readTree(
+                "{\"owner\":\"student-owner\",\"student\":71,\"semester\":2,\"group\":\"DEMO\"}"));
+        when(queueTransport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
+                "{\"id\":\"student-owner\",\"applicationId\":\"registered-app\"}"));
+        var journals = URI.create("https://api.tpu.ru/v2/client/student/attestation/journals"
+                + "?access_token=test-access&apiKey=test-app&semester=2&student_id=71");
+        when(queueTransport.request(journals, "GET", Map.of())).thenReturn(json.readTree("{\"data\":[]}"));
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var inFlight = executor.submit(() -> limited.read(first, "grades", "registered-app"));
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            try {
+                assertThatThrownBy(() -> limited.read(second, "grades", "registered-app"))
+                        .isInstanceOf(AcademicSession.Failure.class).hasMessage("rate_limited");
+            } finally {
+                release.countDown();
+            }
+            assertThat(inFlight.get(5, TimeUnit.SECONDS).source()).isEqualTo("tpu");
+        }
     }
 
     private void authenticate(String owner) {

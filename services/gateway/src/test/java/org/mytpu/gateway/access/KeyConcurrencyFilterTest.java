@@ -94,6 +94,33 @@ class KeyConcurrencyFilterTest {
         KeyConcurrencyFilter defaultFilter = new KeyConcurrencyFilter(8, 64, FilterTestSupport.messages(), FilterTestSupport.json());
         assertThat(defaultFilter.maxPerKey()).isEqualTo(8);
         assertThat(defaultFilter.maxConcurrentChat()).isEqualTo(64);
+        assertThat(defaultFilter.maxConcurrentAcademic()).isEqualTo(128);
+    }
+
+    @Test
+    void academicPathAllowsTheWholeAudienceOnTheSharedKey() throws Exception {
+        KeyConcurrencyFilter configured = new KeyConcurrencyFilter(8, 64, FilterTestSupport.messages(), FilterTestSupport.json());
+        java.util.List<MockHttpServletRequest> requests = new java.util.ArrayList<>();
+        for (int i = 0; i < 128; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/app/academic/schedule");
+            req.setAsyncSupported(true);
+            req.setAttribute(McpKeyFilter.CLIENT_ATTRIBUTE, client);
+            requests.add(req);
+            configured.doFilter(req, new MockHttpServletResponse(), STREAMING);
+        }
+        assertThat(configured.inFlight("cli_test")).isEqualTo(128);
+
+        MockHttpServletRequest excess = new MockHttpServletRequest("GET", "/app/academic/grades");
+        excess.setAsyncSupported(true);
+        excess.setAttribute(McpKeyFilter.CLIENT_ATTRIBUTE, client);
+        MockHttpServletResponse excessResponse = new MockHttpServletResponse();
+        configured.doFilter(excess, excessResponse, new MockFilterChain());
+
+        assertThat(excessResponse.getStatus()).isEqualTo(429);
+        assertThat(excessResponse.getContentAsString()).contains("too_many_concurrent");
+
+        ((MockAsyncContext) requests.getFirst().getAsyncContext()).complete();
+        assertThat(configured.inFlight("cli_test")).isEqualTo(127);
     }
 
     @Test

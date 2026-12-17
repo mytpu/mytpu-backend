@@ -25,7 +25,15 @@ public class ClientRateLimit {
     }
 
     public boolean allow(String clientId) {
+        return allow(clientId, perMinute);
+    }
+
+    /**
+     * Вызовы с явным потолком: общий ключ приложения (например, учебного) обслуживает всех студентов,
+     * поэтому его потолок выше лимита одного пользователя.
+     */
+    public boolean allow(String clientId, int limit) {
         long minute = System.currentTimeMillis() / 60_000;
-        return counters.get(clientId + '|' + minute, k -> new AtomicInteger()).incrementAndGet() <= perMinute;
+        return counters.get(clientId + '|' + minute, k -> new AtomicInteger()).incrementAndGet() <= limit;
     }
 }

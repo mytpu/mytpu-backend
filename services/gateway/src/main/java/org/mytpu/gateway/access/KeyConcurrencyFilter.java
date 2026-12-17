@@ -18,6 +18,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UrlPathHelper;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,8 +31,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class KeyConcurrencyFilter extends OncePerRequestFilter {
+    private static final UrlPathHelper PATHS = new UrlPathHelper();
     private final int maxPerKey;
     private final int maxConcurrentChat;
+    private final int maxConcurrentAcademic;
     private final Messages messages;
     private final JsonMapper json;
     /**
@@ -41,16 +44,22 @@ public class KeyConcurrencyFilter extends OncePerRequestFilter {
     private final ConcurrentHashMap<String, Integer> active = new ConcurrentHashMap<>();
 
     public KeyConcurrencyFilter(int maxPerKey, Messages messages, JsonMapper json) {
-        this(maxPerKey, 64, messages, json);
+        this(maxPerKey, 64, 128, messages, json);
     }
 
-    // Два конструктора: без @Autowired Spring не выбирает и шлюз не стартует (тесты создают фильтр сами и этого не видят)
+    public KeyConcurrencyFilter(int maxPerKey, int maxConcurrentChat, Messages messages, JsonMapper json) {
+        this(maxPerKey, maxConcurrentChat, 128, messages, json);
+    }
+
+    // Несколько конструкторов: без @Autowired Spring не выбирает и шлюз не стартует (тесты создают фильтр сами)
     @Autowired
     public KeyConcurrencyFilter(@Value("${mytpu.gateway.access.max-concurrent-per-key:8}") int maxPerKey,
                                 @Value("${mytpu.gateway.access.max-concurrent-chat:64}") int maxConcurrentChat,
+                                @Value("${mytpu.gateway.access.max-concurrent-academic:128}") int maxConcurrentAcademic,
                                 Messages messages, JsonMapper json) {
         this.maxPerKey = maxPerKey;
         this.maxConcurrentChat = maxConcurrentChat;
+        this.maxConcurrentAcademic = maxConcurrentAcademic;
         this.messages = messages;
         this.json = json;
     }
@@ -66,7 +75,9 @@ public class KeyConcurrencyFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         ApiClient caller = McpKeyFilter.caller(request);
         String id = caller.id();
-        int limit = caller.hasChatServiceRole() ? maxConcurrentChat : maxPerKey;
+        int limit = caller.hasChatServiceRole() ? maxConcurrentChat
+                : PathRoles.isAcademicApp(PATHS.getPathWithinApplication(request)) ? maxConcurrentAcademic
+                : maxPerKey;
         if (!acquire(id, limit)) {
             response.setStatus(429);
             response.setHeader("Retry-After", "1");
@@ -119,6 +130,10 @@ public class KeyConcurrencyFilter extends OncePerRequestFilter {
 
     int maxConcurrentChat() {
         return maxConcurrentChat;
+    }
+
+    int maxConcurrentAcademic() {
+        return maxConcurrentAcademic;
     }
 
     /** Возвращает разрешение ровно один раз: у асинхронного ответа могут прийти и ошибка, и завершение. */

@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.TimeUnit;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -56,15 +57,37 @@ public class ChatLimits {
         return reserve();
     }
 
+    /**
+     * Вошедшему пользователю лимит считается по нему, а не по адресу: в аудитории все могут выйти через один NAT,
+     * и общий адресный лимит не должен отключать остальных. Без владельца действует прежний лимит адреса.
+     */
+    public Permit acquire(HttpServletRequest request, String owner) {
+        if (owner == null || owner.isBlank()) {
+            checkRate(request);
+        } else {
+            check("user:" + owner, properties.perUserPerMinute());
+        }
+        return reserve();
+    }
+
     public void checkRate(HttpServletRequest request) {
-        AtomicInteger used = perAddress.get(addresses.of(request), k -> new AtomicInteger());
-        if (used.incrementAndGet() > properties.perIpPerMinute()) {
+        check("ip:" + addresses.of(request), properties.perIpPerMinute());
+    }
+
+    private void check(String key, int limit) {
+        AtomicInteger used = perAddress.get(key, k -> new AtomicInteger());
+        if (used.incrementAndGet() > limit) {
             throw new ChatException(HttpStatus.TOO_MANY_REQUESTS, "rate_limited");
         }
     }
 
     public Permit reserve() {
-        if (!slots.tryAcquire()) {
+        try {
+            if (!slots.tryAcquire(properties.queueWaitSeconds(), TimeUnit.SECONDS)) {
+                throw new ChatException(HttpStatus.TOO_MANY_REQUESTS, "busy");
+            }
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
             throw new ChatException(HttpStatus.TOO_MANY_REQUESTS, "busy");
         }
         return new Permit(slots);

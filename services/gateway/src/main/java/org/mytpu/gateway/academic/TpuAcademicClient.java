@@ -17,12 +17,15 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import jakarta.servlet.http.HttpServletRequest;
 import org.mytpu.gateway.runtime.ClientRateLimit;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -50,21 +53,41 @@ class TpuAcademicClient {
     private final TpuAcademicContract contract;
     private final AcademicJsonTransport transport;
     private final ClientRateLimit limits;
+    private final Semaphore slots;
+    private final Duration queueTimeout;
+    private final int appCallsPerMinute;
     private final Clock clock = Clock.system(ZoneId.of("Asia/Tomsk"));
     private final Cache<String, Map<String, String>> planCache = Caffeine.newBuilder()
             .maximumSize(256).expireAfterWrite(Duration.ofHours(12)).build();
+    /** Расписание группы одинаково для всех её студентов: короткий кэш снимает дубли при открытии у всей аудитории. */
+    private final Cache<String, JsonNode> scheduleCache = Caffeine.newBuilder()
+            .maximumSize(256).expireAfterWrite(Duration.ofSeconds(30)).build();
 
+    TpuAcademicClient(String identityUrl,
+                      String identityKey, String appKey, String signingKey, String contract, JsonMapper json,
+                      AcademicJsonTransport transport, ClientRateLimit limits) {
+        this(identityUrl, identityKey, appKey, signingKey, contract, json, transport, limits, 32,
+                8000, 3000);
+    }
+
+    @Autowired
     TpuAcademicClient(@Value("${GATEWAY_IDENTITY_URL:}") String identityUrl,
                       @Value("${academic_identity_key:}") String identityKey,
                       @Value("${tpu_academic_api_key:}") String appKey,
                       @Value("${tpu_academic_signing_key:}") String signingKey,
                       @Value("${tpu_academic_contract:${TPU_ACADEMIC_CONTRACT:}}") String contract, JsonMapper json,
-                      AcademicJsonTransport transport, ClientRateLimit limits) {
+                      AcademicJsonTransport transport, ClientRateLimit limits,
+                      @Value("${mytpu.gateway.academic.max-concurrent:32}") int maxConcurrent,
+                      @Value("${mytpu.gateway.academic.queue-wait-ms:8000}") long queueWaitMs,
+                      @Value("${mytpu.gateway.academic.app-calls-per-minute:3000}") int appCallsPerMinute) {
         URI identity = URI.create(identityUrl);
         if (!"https".equals(identity.getScheme()) || identity.getHost() == null || identity.getRawUserInfo() != null
                 || identity.getRawQuery() != null || identity.getRawFragment() != null
                 || !identityKey.matches("[A-Za-z0-9_-]{43}") || appKey.isBlank() || signingKey.isBlank()) {
             throw new IllegalStateException("Для academic-live нужны HTTPS identity и секреты учебного API");
+        }
+        if (maxConcurrent <= 0 || queueWaitMs < 0 || appCallsPerMinute <= 0) {
+            throw new IllegalStateException("Некорректные лимиты учебного API");
         }
         this.identityEndpoint = identity.resolve("/internal/academic/credentials");
         this.identitySessionEndpoint = identity.resolve("/api/auth/session");
@@ -74,6 +97,9 @@ class TpuAcademicClient {
         this.contract = new TpuAcademicContract(contract, json);
         this.transport = transport;
         this.limits = limits;
+        this.slots = new Semaphore(maxConcurrent, true);
+        this.queueTimeout = Duration.ofMillis(queueWaitMs);
+        this.appCallsPerMinute = appCallsPerMinute;
     }
 
     AcademicMockData.Answer read(HttpServletRequest request, String resource, String application) {
@@ -82,28 +108,45 @@ class TpuAcademicClient {
             throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
         }
         LocalDate requestedWeek = requestedWeek(request, resource);
-        var headers = new HashMap<>(AcademicSession.sessionHeaders(request));
-        headers.put("X-MyTPU-Academic-Key", identityKey);
-        headers.put("X-MyTPU-Application", application);
-        var credentials = transport.request(identityEndpoint, "POST", headers);
-        String owner = credentials.path("ownerId").asText("");
-        String token = credentials.path("accessToken").asText("");
-        if (owner.isBlank() || token.isBlank() || token.length() > 4096) throw AcademicJsonTransport.unavailable();
-        if (owner.length() > 128 || !limits.allow("academic-user:" + application + ':' + owner)
-                || !limits.allow("academic-app:" + application)) {
+        if (!acquire()) {
             throw new AcademicSession.Failure(HttpStatus.TOO_MANY_REQUESTS, "rate_limited");
         }
+        try {
+            var headers = new HashMap<>(AcademicSession.sessionHeaders(request));
+            headers.put("X-MyTPU-Academic-Key", identityKey);
+            headers.put("X-MyTPU-Application", application);
+            var credentials = transport.request(identityEndpoint, "POST", headers);
+            String owner = credentials.path("ownerId").asText("");
+            String token = credentials.path("accessToken").asText("");
+            if (owner.isBlank() || token.isBlank() || token.length() > 4096) throw AcademicJsonTransport.unavailable();
+            if (owner.length() > 128 || !limits.allow("academic-user:" + application + ':' + owner)
+                    || !limits.allow("academic-app:" + application, appCallsPerMinute)) {
+                throw new AcademicSession.Failure(HttpStatus.TOO_MANY_REQUESTS, "rate_limited");
+            }
 
-        JsonNode profile = get("/auth/user", token, Map.of());
-        if (!owner.equals(contract.profileValue(profile, "ownerId"))) {
-            throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
+            JsonNode profile = get("/auth/user", token, Map.of());
+            if (!owner.equals(contract.profileValue(profile, "ownerId"))) {
+                throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
+            }
+            JsonNode items = fetchResource(resource, token, profile, requestedWeek);
+            var active = transport.request(identitySessionEndpoint, "GET", AcademicSession.sessionHeaders(request));
+            if (!owner.equals(active.path("id").asText(null)) || !application.equals(active.path("applicationId").asText(null))) {
+                throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
+            }
+            return new AcademicMockData.Answer("tpu", items);
+        } finally {
+            slots.release();
         }
-        JsonNode items = fetchResource(resource, token, profile, requestedWeek);
-        var active = transport.request(identitySessionEndpoint, "GET", AcademicSession.sessionHeaders(request));
-        if (!owner.equals(active.path("id").asText(null)) || !application.equals(active.path("applicationId").asText(null))) {
-            throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
+    }
+
+    /** Пиковая нагрузка аудитории: лишние запросы ждут место, а не получают 429 сразу; ждём меньше таймаута Caddy. */
+    private boolean acquire() {
+        try {
+            return slots.tryAcquire(queueTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AcademicSession.Failure(HttpStatus.SERVICE_UNAVAILABLE, "academic_unavailable");
         }
-        return new AcademicMockData.Answer("tpu", items);
     }
 
     private JsonNode fetchResource(String resource, String token, JsonNode profile, LocalDate requestedWeek) {
@@ -116,7 +159,15 @@ class TpuAcademicClient {
             if (SCHEDULE_LIST_PATH.equals(path) && !parameters.containsKey("sig")) {
                 throw AcademicJsonTransport.unavailable();
             }
-            return contract.items("schedule", get(path, token, parameters));
+            String filter = parameters.get("request");
+            if (filter == null || filter.isBlank()) {
+                return contract.items("schedule", get(path, token, parameters));
+            }
+            String cacheKey = path + '|' + parameters.entrySet().stream()
+                    .sorted(Map.Entry.comparingByKey())
+                    .map(entry -> entry.getKey() + '=' + entry.getValue())
+                    .collect(Collectors.joining("&"));
+            return scheduleCache.get(cacheKey, ignored -> contract.items("schedule", get(path, token, parameters)));
         }
         String studentId;
         String semester;
@@ -160,16 +211,16 @@ class TpuAcademicClient {
         } catch (AcademicSession.Failure failure) {
             return Map.of();
         }
-        var cached = planCache.getIfPresent(id);
-        if (cached != null) return cached;
-        try {
-            var plan = transport.request(URI.create(STUDY_PLAN_BASE + id), "GET", Map.of());
-            var parsed = TpuStudyPlan.parse(plan);
-            planCache.put(id, parsed);
-            return parsed;
-        } catch (RuntimeException failure) {
-            return Map.of();
-        }
+        // Один разбор плана на всех: 100 студентов одной группы не должны одновременно скачивать один и тот же план.
+        var cached = planCache.get(id, key -> {
+            try {
+                var plan = transport.request(URI.create(STUDY_PLAN_BASE + key), "GET", Map.of());
+                return TpuStudyPlan.parse(plan);
+            } catch (RuntimeException failure) {
+                return null;
+            }
+        });
+        return cached != null ? cached : Map.of();
     }
 
     private static LocalDate requestedWeek(HttpServletRequest request, String resource) {
