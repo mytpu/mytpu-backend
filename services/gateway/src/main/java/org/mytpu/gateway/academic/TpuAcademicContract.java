@@ -77,6 +77,8 @@ final class TpuAcademicContract {
             } else {
                 FIELDS.get("grades").forEach(field -> pointer(gradesSection.path("fields"), field));
             }
+            // Вид дисциплины («Зачёт», «Экзамен» и т. п.) необязателен: старые контракты без него валидны.
+            optionalPointer(gradesSection.path("fields"), "kind");
 
             var attendanceSection = this.config.path("attendance");
             this.attendanceMode = mode(attendanceSection, "fields", "empty");
@@ -170,6 +172,10 @@ final class TpuAcademicContract {
                     normalizeSchedule(projected);
                 }
                 if ("attendance".equals(resource)) normalizeAttendance(section, projected);
+                if ("grades".equals(resource)) {
+                    var kindPointer = optionalPointer(section.path("fields"), "kind");
+                    if (kindPointer != null) putKind(item.at(kindPointer), projected);
+                }
                 AcademicFixtureSchema.validateRow(resource, projected);
             } catch (IllegalStateException | DateTimeParseException failure) {
                 throw AcademicJsonTransport.unavailable();
@@ -289,10 +295,20 @@ final class TpuAcademicContract {
     }
 
     private static JsonNode checkpointGrades(JsonNode section, JsonNode items) {
-        var subjectPtr = pointer(section.path("fields"), "subject");
+        var gradeFields = section.path("fields");
+        var subjectSelector = gradeFields.path("subject").asText();
+        var subjectPtr = pointer(gradeFields, "subject");
         var checkpointsPtr = pointer(section, "checkpoints");
         var scorePtr = pointer(section, "checkpointScore");
         var limitPtr = pointer(section, "checkpointLimit");
+        // По умолчанию вид дисциплины берём из соседнего поля position: /subject/name → /subject/position.
+        var kindPtr = optionalPointer(gradeFields, "kind");
+        if (kindPtr == null) {
+            kindPtr = JsonPointer.compile(
+                    subjectSelector.endsWith("/name")
+                            ? subjectSelector.substring(0, subjectSelector.length() - "/name".length()) + "/position"
+                            : "/subject/position");
+        }
         var result = JsonNodeFactory.instance.arrayNode();
         for (var item : items) {
             var subjectNode = item.at(subjectPtr);
@@ -326,6 +342,7 @@ final class TpuAcademicContract {
                 projected.put("subject", subject);
                 projected.put("score", score);
                 projected.put("maxScore", maxScore);
+                putKind(item.at(kindPtr), projected);
                 try {
                     AcademicFixtureSchema.validateRow("grades", projected);
                 } catch (IllegalStateException failure) {
@@ -335,6 +352,19 @@ final class TpuAcademicContract {
             }
         }
         return result;
+    }
+
+    /**
+     * Переносит вид дисциплины, если API ТПУ его вернул текстом; пустое или отсутствующее значение,
+     * а также числовой идентификатор (position — это позиция дисциплины в плане, а не вид контроля) не добавляем.
+     */
+    private static void putKind(JsonNode value, ObjectNode row) {
+        if (value == null || value.isMissingNode() || value.isNull()) return;
+        if (!value.isString()) return;
+        String text = value.asText().strip();
+        if (text.isBlank()) return;
+        if (text.length() > 512) throw AcademicJsonTransport.unavailable();
+        row.put("kind", text);
     }
 
     private static void normalizeSchedule(ObjectNode row) {
@@ -382,5 +412,11 @@ final class TpuAcademicContract {
             throw new IllegalArgumentException("Некорректный селектор учебного контракта");
         }
         return JsonPointer.compile(raw);
+    }
+
+    private static JsonPointer optionalPointer(JsonNode section, String name) {
+        var value = section.path(name);
+        if (value.isMissingNode() || value.isNull()) return null;
+        return pointer(section, name);
     }
 }

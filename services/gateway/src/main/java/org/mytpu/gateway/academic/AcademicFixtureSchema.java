@@ -70,7 +70,10 @@ final class AcademicFixtureSchema {
                 case "grades" -> {
                     JsonNode score = row.path("score");
                     JsonNode max = row.path("maxScore");
-                    require(fields(row, "subject", "score", "maxScore")
+                    Set<String> allowed = Set.of("subject", "score", "maxScore", "kind");
+                    boolean keys = row.has("score") && row.has("maxScore");
+                    for (String key : row.propertyNames()) keys &= allowed.contains(key);
+                    require(keys && (!row.has("kind") || (text(row, "kind") && !row.path("kind").asText().isBlank()))
                             && score.isIntegralNumber() && score.canConvertToInt()
                             && max.isIntegralNumber() && max.canConvertToInt()
                             && score.asInt() >= 0 && max.asInt() > 0 && score.asInt() <= max.asInt(), resource);

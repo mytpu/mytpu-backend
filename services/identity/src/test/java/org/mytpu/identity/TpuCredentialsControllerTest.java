@@ -75,7 +75,7 @@ class TpuCredentialsControllerTest {
     }
 
     private String session(String owner, String token, boolean mobile) {
-        return sessions.open(new Sessions.Identity(new OAuthProvider.Profile(owner, "", ""),
+        return sessions.open(new Sessions.Identity(new OAuthProvider.Profile(owner, "", "", null),
                 new OAuthProvider.Tokens(token, "refresh", Instant.now().plusSeconds(120)), "registered-app"), mobile);
     }
 }

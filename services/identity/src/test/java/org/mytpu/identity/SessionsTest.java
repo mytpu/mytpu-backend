@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class SessionsTest {
-    private static final OAuthProvider.Profile PROFILE = new OAuthProvider.Profile("42", "Студент", "");
+    private static final OAuthProvider.Profile PROFILE = new OAuthProvider.Profile("42", "Студент", "", null);
     private final OAuthProvider provider = mock(OAuthProvider.class);
     private final Sessions sessions = new Sessions(provider);
     private final OAuthProvider.Tokens expired = new OAuthProvider.Tokens("access", "refresh", Instant.EPOCH);

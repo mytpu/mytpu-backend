@@ -124,3 +124,19 @@
 - Полный `mvn -B -ntp verify` (JDK 25) в worktree — BUILD SUCCESS; все модули зелёные.
 - Не проверено вручную/на стенде: чипы полей в `start:demo` (светлая/тёмная тема), форма реального `absence` и
   `score`/`limit` в живом `journals`, выкладка релиза.
+
+## Продолжение (18.12.2026): вид дисциплины в оценках
+
+- В ответ `grades` добавлено необязательное поле `kind` — вид дисциплины из `subject.position` живого
+  `journals`. В режиме `tpu_checkpoints` селектор `grades.fields.kind` необязателен: если его нет,
+  путь выводится из селектора `subject` заменой `/name` на `/position` (для живого контракта —
+  `/subject/position`). В режиме `fields` селектор `grades.fields.kind` тоже необязателен.
+- Старые контракты без `kind` остаются валидными: поле просто не появляется в ответе. Мок
+  `academic/mock-students.json` дополнен `kind` («Экзамен», «Зачёт»).
+- Проверено: `mvn -pl services/gateway -am test -Dtest=TpuAcademicClientTest,AcademicMockControllerTest` —
+  11 тестов, 0 ошибок; живой ответ с `subject.position` и контракт без селектора `kind` покрыты.
+- Проверено на реальном запросе 18.12.2026: `subject.position` — **число** (8, 12, 15, 23, 25, 26,
+  48–52), это позиция дисциплины в учебном плане, а не вид контроля. Поэтому шлюз переносит в `kind`
+  только текстовые значения; для конвертации «зачёт/экзамен» нужно другое поле API (в `journals` его
+  пока не нашли — нужен полный JSON ответа/схема). `checkpoints[].scores` в ответе пустой,
+  `summary` содержит только `absence/lessons/hours`, без `score/limit`.

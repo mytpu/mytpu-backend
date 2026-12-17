@@ -21,7 +21,7 @@ class TpuAcademicClientTest {
     private static final String CONTRACT = """
             {
               "profile":{"ownerId":"/owner","studentId":"/student","semester":"/semester","scheduleRequest":"/group"},
-              "grades":{"items":"/data","fields":{"subject":"/name","score":"/points","maxScore":"/limit"}},
+              "grades":{"items":"/data","fields":{"subject":"/name","score":"/points","maxScore":"/limit","kind":"/position"}},
               "attendance":{"items":"/data","fields":{"date":"/day","subject":"/name","status":"/flag"},
                             "statusValues":{"P":"present"}},
               "schedule":{"items":"/data","fields":{"start":"/begin","end":"/finish","subject":"/name","room":"/room"}}
@@ -42,7 +42,7 @@ class TpuAcademicClientTest {
         var grades = URI.create("https://api.tpu.ru/v2/client/student/attestation/journals"
                 + "?access_token=test-access&apiKey=test-app&semester=2&student_id=71");
         when(transport.request(grades, "GET", Map.of())).thenReturn(json.readTree("""
-                {"data":[{"name":"Физика","points":72,"limit":100,"anotherStudent":"private"}]}
+                {"data":[{"name":"Физика","points":72,"limit":100,"position":"Экзамен","anotherStudent":"private"}]}
                 """));
         when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
                 "{\"id\":\"student-owner\",\"applicationId\":\"registered-app\"}"));
@@ -50,7 +50,7 @@ class TpuAcademicClientTest {
         var answer = client.read(request, "grades", "registered-app");
         assertThat(answer.source()).isEqualTo("tpu");
         assertThat(answer.items()).isEqualTo(json.readTree("""
-                [{"subject":"Физика","score":72,"maxScore":100}]
+                [{"subject":"Физика","score":72,"maxScore":100,"kind":"Экзамен"}]
                 """));
         verify(transport).request(eq(IDENTITY), eq("POST"), org.mockito.ArgumentMatchers.<Map<String, String>>argThat(
                 headers -> headers.get("X-MyTPU-Application").equals("registered-app")
@@ -124,13 +124,15 @@ class TpuAcademicClientTest {
                 + "?access_token=test-access&apiKey=test-app&semester=3&student_id=203904");
         when(transport.request(journals, "GET", Map.of())).thenReturn(json.readTree("""
                 {"data":[
-                  {"subject":{"name":"Физика"},"checkpoints":[{"summary":{"score":11.4,"limit":13}},{"summary":{"score":8.2,"limit":10}}]},
+                  {"subject":{"name":"Физика","position":"Экзамен"},"checkpoints":[{"summary":{"score":11.4,"limit":13}},{"summary":{"score":8.2,"limit":10}}]},
+                  {"subject":{"name":"Числовая позиция","position":8},"checkpoints":[{"summary":{"score":10,"limit":20}}]},
                   {"subject":{"name":"Без КТ"},"checkpoints":[]}
                 ]}
                 """));
         var grades = liveClient.read(request, "grades", "registered-app");
         assertThat(grades.items()).isEqualTo(json.readTree("""
-                [{"subject":"Физика","score":20,"maxScore":23}]
+                [{"subject":"Физика","score":20,"maxScore":23,"kind":"Экзамен"},
+                 {"subject":"Числовая позиция","score":10,"maxScore":20}]
                 """));
 
         var absence = URI.create("https://api.tpu.ru/v2/client/student/attestation/absence"

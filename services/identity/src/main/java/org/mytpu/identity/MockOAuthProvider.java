@@ -39,8 +39,8 @@ class MockOAuthProvider implements OAuthProvider {
     @Override
     public OAuthProvider.Profile profile(Tokens tokens) {
         return "demo-student-2".equals(tokens.access())
-                ? new OAuthProvider.Profile("demo-student-2", "Второй тестовый студент ТПУ", "student2@example.invalid")
-                : new OAuthProvider.Profile("demo-student", "Тестовый студент ТПУ", "student@example.invalid");
+                ? new OAuthProvider.Profile("demo-student-2", "Второй тестовый студент ТПУ", "student2@example.invalid", null)
+                : new OAuthProvider.Profile("demo-student", "Тестовый студент ТПУ", "student@example.invalid", null);
     }
 
     @Override

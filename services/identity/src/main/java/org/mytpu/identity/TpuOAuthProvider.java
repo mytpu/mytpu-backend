@@ -75,7 +75,11 @@ class TpuOAuthProvider implements OAuthProvider {
     public Profile profile(Tokens tokens) {
         JsonNode body = send(request(base.resolve("/user"))
                 .header("Authorization", "Bearer " + tokens.access()).GET().build());
-        return new Profile(field(body, "user_id"), field(body, "full_name"), body.path("email").asText(""));
+        String lichnostId = body.path("lichnost_id").asText("");
+        String photo = lichnostId.isBlank() ? null
+                : "https://staff.tpu.ru/personal/show-photo-personality?lid="
+                        + URLEncoder.encode(lichnostId, StandardCharsets.UTF_8);
+        return new Profile(field(body, "user_id"), field(body, "full_name"), body.path("email").asText(""), photo);
     }
 
     @Override

@@ -10,7 +10,7 @@
       {"subject": "Математический анализ", "absence": 2, "absenceAll": 4}
     ],
     "grades": [
-      {"subject": "Математический анализ", "score": 86, "maxScore": 100}
+      {"subject": "Математический анализ", "score": 86, "maxScore": 100, "kind": "Экзамен"}
     ]
   },
   "demo-student-2": {
@@ -20,7 +20,7 @@
     "attendance": [],
     "absences": [],
     "grades": [
-      {"subject": "Инженерная графика", "score": 72, "maxScore": 100}
+      {"subject": "Инженерная графика", "score": 72, "maxScore": 100, "kind": "Зачёт"}
     ]
   }
 }
