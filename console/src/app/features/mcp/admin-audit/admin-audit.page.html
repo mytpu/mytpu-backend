@@ -1,5 +1,8 @@
 <div class="admin-audit-page" [attr.aria-busy]="loading()">
   <div class="top-actions">
+    @if (loading()) {
+      <span class="refresh-status" role="status">{{ 'mcp.adminAudit.loading' | t }}</span>
+    }
     @if (exportError()) {
       <span class="export-error" role="alert">{{ exportError() }}</span>
     }
@@ -69,9 +72,6 @@
       (action)="resetFilters()"
     />
   } @else {
-    @if (loading()) {
-      <div class="refresh-status" role="status">{{ 'mcp.adminAudit.loading' | t }}</div>
-    }
     @if (error()) {
       <div class="inline-error" role="alert">{{ 'mcp.adminAudit.error' | t }}</div>
     }
