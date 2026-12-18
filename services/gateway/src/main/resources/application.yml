@@ -97,6 +97,8 @@ mytpu:
       max-concurrent: 32
       queue-wait-ms: 8000
       app-calls-per-minute: 3000
+      # up.tpu.ru отдаёт учебный план ~4 с (дольше общего таймаута 3 с) и кэшируется на 10 дней
+      plan-timeout-ms: 8000
     # Признак утечки: больше N разных подсетей у ключа за час → server приостанавливается, person — событие
     key-watch:
       max-networks-per-hour: 3

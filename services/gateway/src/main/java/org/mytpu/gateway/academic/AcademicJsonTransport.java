@@ -25,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Profile("academic-live & !academic-mock")
 class AcademicJsonTransport {
     private static final int MAX_BYTES = 512 * 1024;
+    private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(3);
     private final JsonMapper json;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
             .followRedirects(HttpClient.Redirect.NEVER).build();
@@ -34,12 +35,20 @@ class AcademicJsonTransport {
     }
 
     JsonNode request(URI uri, String method, Map<String, String> headers) {
-        var request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(3)).header("Accept", "application/json")
+        return request(uri, method, headers, DEFAULT_TIMEOUT);
+    }
+
+    /**
+     * Запрос с отдельным таймаутом: публичный учебный план up.tpu.ru отвечает около 4 с,
+     * то есть дольше общего лимита в 3 с, и без большего таймаута вид контроля не загружается.
+     */
+    JsonNode request(URI uri, String method, Map<String, String> headers, Duration timeout) {
+        var request = HttpRequest.newBuilder(uri).timeout(timeout).header("Accept", "application/json")
                 .method(method, HttpRequest.BodyPublishers.noBody());
         headers.forEach(request::header);
         var pending = http.sendAsync(request.build(), ignored -> new LimitedBody());
         try {
-            var response = pending.get(3, TimeUnit.SECONDS);
+            var response = pending.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             int status = response.statusCode();
             if (status == 401) throw new AcademicSession.Failure(HttpStatus.UNAUTHORIZED, "session_required");
             if (status == 403) throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
