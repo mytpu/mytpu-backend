@@ -40,6 +40,7 @@ export class AdminAuditPage implements OnInit {
   private readonly t = this.i18n.t.bind(this.i18n);
 
   readonly rows = signal<AuditView[]>([]);
+  readonly hasRows = computed(() => this.rows().length > 0);
   readonly loading = signal<boolean>(true);
   readonly loadingMore = signal<boolean>(false);
   readonly hasMore = signal<boolean>(false);
@@ -55,6 +56,7 @@ export class AdminAuditPage implements OnInit {
   readonly activePeriod = signal<Period | null>('today');
   readonly rangeError = signal<string | null>(null);
   readonly periodPresets = PERIOD_PRESETS;
+  private requestSeq = 0;
 
   private readonly knownActors = signal<ReadonlyMap<string, string>>(new Map());
 
@@ -80,20 +82,25 @@ export class AdminAuditPage implements OnInit {
   }
 
   loadData(): void {
+    const seq = ++this.requestSeq;
     this.loading.set(true);
+    this.loadingMore.set(false);
     this.error.set(null);
     this.expanded.set(new Set());
-    this.fetch(undefined, (views) => this.rows.set(views), () => this.loading.set(false));
+    this.fetch(undefined, (views) => this.rows.set(views), () => this.loading.set(false), () => seq === this.requestSeq);
   }
 
   loadMore(): void {
     const last = this.rows().at(-1);
-    if (!last || this.loadingMore()) return;
+    if (!last || this.loadingMore() || this.loading()) return;
+    const seq = this.requestSeq;
     this.loadingMore.set(true);
-    this.fetch(last.row.id, (views) => this.rows.update((rows) => [...rows, ...views]), () => this.loadingMore.set(false));
+    this.fetch(last.row.id, (views) => this.rows.update((rows) => [...rows, ...views]), () => this.loadingMore.set(false),
+      () => seq === this.requestSeq);
   }
 
-  private fetch(before: number | undefined, apply: (views: AuditView[]) => void, done: () => void): void {
+  private fetch(before: number | undefined, apply: (views: AuditView[]) => void, done: () => void,
+                current: () => boolean): void {
     const from = this.rangeFrom();
     const to = this.rangeTo();
     if (from.getTime() > to.getTime()) {
@@ -113,12 +120,14 @@ export class AdminAuditPage implements OnInit {
       })
       .subscribe({
         next: (res) => {
+          if (!current()) return;
           this.recordActors(res);
           apply(res.map((row) => auditView(row, this.t)));
           this.hasMore.set(res.length === PAGE);
           done();
         },
         error: (err) => {
+          if (!current()) return;
           this.error.set(err.message || 'Error');
           done();
         },

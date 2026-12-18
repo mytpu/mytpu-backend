@@ -24,13 +24,18 @@ import org.mytpu.tool.api.Integration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.beans.factory.ObjectProvider;
+import tools.jackson.databind.json.JsonMapper;
 
 /** В «Интеграциях» у «Своих учебных данных» видны отдельные поля grades и absences. */
 class AcademicCatalogTest {
 
     @Test
     void academicIntegrationExposesGradesAndAbsencesSeparately() {
-        var integration = new AcademicMockIntegration(mock(Messages.class), new MockEnvironment());
+        @SuppressWarnings("unchecked")
+        ObjectProvider<TpuAcademicClient> client = mock(ObjectProvider.class);
+        var integration = new AcademicMockIntegration(mock(Messages.class), new MockEnvironment(), client,
+                JsonMapper.builder().build(), "");
         IntegrationCatalog catalog = mock(IntegrationCatalog.class);
         when(catalog.all()).thenReturn(List.of(integration));
         when(catalog.status()).thenReturn(List.of(new IntegrationStatus("academic", "Свои учебные данные", List.of(),

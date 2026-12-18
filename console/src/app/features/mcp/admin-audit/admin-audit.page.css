@@ -69,6 +69,20 @@
   font-weight: 600;
 }
 
+.refresh-status {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.inline-error {
+  padding: 8px 10px;
+  border-radius: var(--radius-card);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .audit-row td {
   vertical-align: top;
 }

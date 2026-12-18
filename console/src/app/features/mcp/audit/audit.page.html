@@ -1,4 +1,4 @@
-<div class="audit-page">
+<div class="audit-page" [attr.aria-busy]="loading()">
   <div class="top-actions">
     <div class="spacer"></div>
     <app-button kind="outline" icon="download" (btnClick)="exportCsv()">
@@ -24,36 +24,62 @@
     (liveWatchChange)="onLiveWatchChange($event)"
   />
 
-  @if (loading()) {
+  @if (loading() && !hasRows()) {
     <app-skeleton height="480px" radius="16px" />
-  } @else if (error()) {
+  } @else if (error() && !hasRows()) {
     <app-empty-state
       icon="alert"
       [title]="'mcp.audit.error' | t"
       [actionText]="'actions.retry' | t"
       (action)="loadCalls()"
     />
-  } @else if (isErrorsEmpty()) {
-    <app-empty-state
-      icon="check"
-      [title]="'mcp.audit.emptyErrorsTitle' | t"
-      [description]="'mcp.audit.emptyErrorsDesc' | t"
-      [actionText]="'mcp.audit.emptyErrorsAction' | t"
-      (action)="segment.set('all')"
-    />
-  } @else if (filteredCalls().length === 0) {
-    <app-empty-state
-      icon="search"
-      [title]="'mcp.audit.emptyCallsTitle' | t"
-      [description]="'mcp.audit.emptyCallsDesc' | t"
-      [actionText]="'mcp.audit.emptyCallsAction' | t"
-      (action)="resetAllFilters()"
-    />
+  } @else if (!hasRows()) {
+    @if (isErrorsEmpty()) {
+      <app-empty-state
+        icon="check"
+        [title]="'mcp.audit.emptyErrorsTitle' | t"
+        [description]="'mcp.audit.emptyErrorsDesc' | t"
+        [actionText]="'mcp.audit.emptyErrorsAction' | t"
+        (action)="segment.set('all')"
+      />
+    } @else {
+      <app-empty-state
+        icon="search"
+        [title]="'mcp.audit.emptyCallsTitle' | t"
+        [description]="'mcp.audit.emptyCallsDesc' | t"
+        [actionText]="'mcp.audit.emptyCallsAction' | t"
+        (action)="resetAllFilters()"
+      />
+    }
   } @else {
-    <app-audit-table
-      [rows]="filteredCalls()"
-      [highlightedIds]="highlightedIds()"
-      (scrollPaused)="onScrollPaused($event)"
-    />
+    @if (loading()) {
+      <div class="refresh-status" role="status">{{ 'mcp.audit.loading' | t }}</div>
+    }
+    @if (error()) {
+      <div class="inline-error" role="alert">{{ 'mcp.audit.error' | t }}</div>
+    }
+    @if (filteredCalls().length > 0) {
+      <app-audit-table
+        [rows]="filteredCalls()"
+        [highlightedIds]="highlightedIds()"
+        (scrollPaused)="onScrollPaused($event)"
+      />
+    } @else if (isErrorsEmpty()) {
+      <app-empty-state
+        icon="check"
+        [title]="'mcp.audit.emptyErrorsTitle' | t"
+        [description]="'mcp.audit.emptyErrorsDesc' | t"
+        [actionText]="'mcp.audit.emptyErrorsAction' | t"
+        (action)="segment.set('all')"
+      />
+    } @else {
+      <app-empty-state
+        icon="search"
+        [title]="'mcp.audit.emptyCallsTitle' | t"
+        [description]="'mcp.audit.emptyCallsDesc' | t"
+        [actionText]="'mcp.audit.emptyCallsAction' | t"
+        (action)="resetAllFilters()"
+      />
+    }
   }
 </div>
