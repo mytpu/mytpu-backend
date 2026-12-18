@@ -58,7 +58,7 @@ class TpuAcademicClient {
     private final int appCallsPerMinute;
     private final Clock clock = Clock.system(ZoneId.of("Asia/Tomsk"));
     private final Cache<String, Map<String, String>> planCache = Caffeine.newBuilder()
-            .maximumSize(256).expireAfterWrite(Duration.ofHours(12)).build();
+            .maximumSize(256).expireAfterWrite(Duration.ofDays(10)).build();
     /** Расписание группы одинаково для всех её студентов: короткий кэш снимает дубли при открытии у всей аудитории. */
     private final Cache<String, JsonNode> scheduleCache = Caffeine.newBuilder()
             .maximumSize(256).expireAfterWrite(Duration.ofSeconds(30)).build();

@@ -139,7 +139,8 @@ class TpuAcademicClientTest {
         var grades = liveClient.read(request, "grades", "registered-app");
         assertThat(grades.items()).isEqualTo(json.readTree("""
                 [{"subject":"Физика","score":20,"maxScore":23,"kind":"Экзамен"},
-                 {"subject":"Числовая позиция","score":10,"maxScore":20}]
+                 {"subject":"Числовая позиция","score":10,"maxScore":20},
+                 {"subject":"Без КТ"}]
                 """));
 
         var absence = URI.create("https://api.tpu.ru/v2/client/student/attestation/absence"

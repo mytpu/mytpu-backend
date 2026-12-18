@@ -368,24 +368,24 @@ final class TpuAcademicContract {
                 totalScore += score;
                 totalLimit += limit;
             }
+            var projected = JsonNodeFactory.instance.objectNode();
+            projected.put("subject", subject);
             if (totalLimit > 0 && totalLimit <= Integer.MAX_VALUE) {
                 int maxScore = (int) totalLimit;
                 int score = (int) Math.min(maxScore, Math.max(0L, Math.round(totalScore)));
-                var projected = JsonNodeFactory.instance.objectNode();
-                projected.put("subject", subject);
                 projected.put("score", score);
                 projected.put("maxScore", maxScore);
-                putKind(item.at(kindPtr), projected);
-                if (!projected.has("kind")) {
-                    putPlanKind(projected, planKinds, subject, semester);
-                }
-                try {
-                    AcademicFixtureSchema.validateRow("grades", projected);
-                } catch (IllegalStateException failure) {
-                    throw AcademicJsonTransport.unavailable();
-                }
-                result.add(projected);
             }
+            putKind(item.at(kindPtr), projected);
+            if (!projected.has("kind")) {
+                putPlanKind(projected, planKinds, subject, semester);
+            }
+            try {
+                AcademicFixtureSchema.validateRow("grades", projected);
+            } catch (IllegalStateException failure) {
+                throw AcademicJsonTransport.unavailable();
+            }
+            result.add(projected);
         }
         return result;
     }
