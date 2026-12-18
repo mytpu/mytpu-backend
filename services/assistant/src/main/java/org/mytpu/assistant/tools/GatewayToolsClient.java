@@ -68,6 +68,7 @@ public class GatewayToolsClient {
     public ToolAnswer call(String toolName, Map<String, Object> arguments) {
         // Ключ chat.service не выдан — шлюз всё равно ответил бы 401 и засчитал неудачный вход адресу помощника
         if (!keySet) {
+            log.warn("assistant_gateway_key не задан — инструмент {} не вызван", toolName);
             throw new ToolUnavailable("tool_unavailable");
         }
         try {
@@ -79,6 +80,7 @@ public class GatewayToolsClient {
                     .onStatus(HttpStatusCode::isError, (req, resp) -> {
                         String body = new String(resp.getBody().readAllBytes());
                         String code = extractErrorCode(body);
+                        log.warn("Шлюз отклонил инструмент {}: status={}, error={}", toolName, resp.getStatusCode(), code);
                         if ("tool_unavailable".equals(code) && resp.getStatusCode() == org.springframework.http.HttpStatus.GATEWAY_TIMEOUT) {
                             code = "upstream_timeout";
                         }
