@@ -1,5 +1,8 @@
 <div class="audit-page" [attr.aria-busy]="loading()">
   <div class="top-actions">
+    @if (loading()) {
+      <span class="refresh-status" role="status">{{ 'mcp.audit.loading' | t }}</span>
+    }
     <div class="spacer"></div>
     <app-button kind="outline" icon="download" (btnClick)="exportCsv()">
       {{ 'mcp.audit.btnExportCsv' | t }}
@@ -52,9 +55,6 @@
       />
     }
   } @else {
-    @if (loading()) {
-      <div class="refresh-status" role="status">{{ 'mcp.audit.loading' | t }}</div>
-    }
     @if (error()) {
       <div class="inline-error" role="alert">{{ 'mcp.audit.error' | t }}</div>
     }

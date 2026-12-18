@@ -70,8 +70,10 @@
 }
 
 .refresh-status {
+  margin-right: auto;
   color: var(--text-secondary);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .inline-error {
