@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 
 @Component
 class Sessions {
-    static final Duration LIFETIME = Duration.ofHours(8);
+    /** Сессия входа живёт неделю: приложение хранит токен между запусками, а не просит вход каждый день. */
+    static final Duration LIFETIME = Duration.ofDays(7);
 
     private final OAuthProvider provider;
     private final Cache<String, Session> active = Caffeine.newBuilder()
