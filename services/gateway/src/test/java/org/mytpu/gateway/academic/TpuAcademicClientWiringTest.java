@@ -36,7 +36,8 @@ class TpuAcademicClientWiringTest {
         context()
                 .withPropertyValues("mytpu.gateway.academic.max-concurrent=24",
                         "mytpu.gateway.academic.queue-wait-ms=12000",
-                        "mytpu.gateway.academic.app-calls-per-minute=2500")
+                        "mytpu.gateway.academic.app-calls-per-minute=2500",
+                        "mytpu.gateway.academic.plan-timeout-ms=9000")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(TpuAcademicClient.class);

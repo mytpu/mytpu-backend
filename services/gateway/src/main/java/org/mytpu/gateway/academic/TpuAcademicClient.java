@@ -17,14 +17,22 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import jakarta.annotation.PreDestroy;
 import jakarta.servlet.http.HttpServletRequest;
 import org.mytpu.gateway.runtime.ClientRateLimit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -37,9 +45,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Component
 @Profile("academic-live & !academic-mock")
 class TpuAcademicClient {
+    private static final Logger log = LoggerFactory.getLogger(TpuAcademicClient.class);
     private static final String BASE = "https://api.tpu.ru/v2";
     private static final String SCHEDULE_LIST_PATH = "/client/rasp/event/list";
     private static final String STUDY_PLAN_BASE = "https://up.tpu.ru/up-viewer/ru/rs/up/UPContentBySemestr/";
+    private static final Duration PLAN_FAILURE_TTL = Duration.ofMinutes(5);
     private static final Map<String, String> PATHS = Map.of(
             "grades", "/client/student/attestation/journals",
             "attendance", "/client/student/attestation/absence",
@@ -55,10 +65,15 @@ class TpuAcademicClient {
     private final ClientRateLimit limits;
     private final Semaphore slots;
     private final Duration queueTimeout;
+    private final Duration planTimeout;
     private final int appCallsPerMinute;
     private final Clock clock = Clock.system(ZoneId.of("Asia/Tomsk"));
     private final Cache<String, Map<String, String>> planCache = Caffeine.newBuilder()
             .maximumSize(256).expireAfterWrite(Duration.ofDays(10)).build();
+    /** Неудачная загрузка плана не должна повторяться на каждом запросе оценок и добавлять ожидание. */
+    private final Cache<String, Boolean> planFailures = Caffeine.newBuilder()
+            .maximumSize(256).expireAfterWrite(PLAN_FAILURE_TTL).build();
+    private final ExecutorService planLoader = Executors.newVirtualThreadPerTaskExecutor();
     /** Расписание группы одинаково для всех её студентов: короткий кэш снимает дубли при открытии у всей аудитории. */
     private final Cache<String, JsonNode> scheduleCache = Caffeine.newBuilder()
             .maximumSize(256).expireAfterWrite(Duration.ofSeconds(30)).build();
@@ -67,7 +82,15 @@ class TpuAcademicClient {
                       String identityKey, String appKey, String signingKey, String contract, JsonMapper json,
                       AcademicJsonTransport transport, ClientRateLimit limits) {
         this(identityUrl, identityKey, appKey, signingKey, contract, json, transport, limits, 32,
-                8000, 3000);
+                8000, 3000, 8000);
+    }
+
+    TpuAcademicClient(String identityUrl,
+                      String identityKey, String appKey, String signingKey, String contract, JsonMapper json,
+                      AcademicJsonTransport transport, ClientRateLimit limits,
+                      int maxConcurrent, long queueWaitMs, int appCallsPerMinute) {
+        this(identityUrl, identityKey, appKey, signingKey, contract, json, transport, limits, maxConcurrent,
+                queueWaitMs, appCallsPerMinute, 8000);
     }
 
     @Autowired
@@ -79,14 +102,15 @@ class TpuAcademicClient {
                       AcademicJsonTransport transport, ClientRateLimit limits,
                       @Value("${mytpu.gateway.academic.max-concurrent:32}") int maxConcurrent,
                       @Value("${mytpu.gateway.academic.queue-wait-ms:8000}") long queueWaitMs,
-                      @Value("${mytpu.gateway.academic.app-calls-per-minute:3000}") int appCallsPerMinute) {
+                      @Value("${mytpu.gateway.academic.app-calls-per-minute:3000}") int appCallsPerMinute,
+                      @Value("${mytpu.gateway.academic.plan-timeout-ms:8000}") long planTimeoutMs) {
         URI identity = URI.create(identityUrl);
         if (!"https".equals(identity.getScheme()) || identity.getHost() == null || identity.getRawUserInfo() != null
                 || identity.getRawQuery() != null || identity.getRawFragment() != null
                 || !identityKey.matches("[A-Za-z0-9_-]{43}") || appKey.isBlank() || signingKey.isBlank()) {
             throw new IllegalStateException("Для academic-live нужны HTTPS identity и секреты учебного API");
         }
-        if (maxConcurrent <= 0 || queueWaitMs < 0 || appCallsPerMinute <= 0) {
+        if (maxConcurrent <= 0 || queueWaitMs < 0 || appCallsPerMinute <= 0 || planTimeoutMs <= 0) {
             throw new IllegalStateException("Некорректные лимиты учебного API");
         }
         this.identityEndpoint = identity.resolve("/internal/academic/credentials");
@@ -99,7 +123,13 @@ class TpuAcademicClient {
         this.limits = limits;
         this.slots = new Semaphore(maxConcurrent, true);
         this.queueTimeout = Duration.ofMillis(queueWaitMs);
+        this.planTimeout = Duration.ofMillis(planTimeoutMs);
         this.appCallsPerMinute = appCallsPerMinute;
+    }
+
+    @PreDestroy
+    void stopPlanLoader() {
+        planLoader.shutdownNow();
     }
 
     AcademicMockData.Answer read(HttpServletRequest request, String resource, String application) {
@@ -187,9 +217,27 @@ class TpuAcademicClient {
         }
         var parameters = Map.of("student_id", positiveId(studentId), "semester", positiveId(semester));
         String planId = contract.planId(studySource);
-        Map<String, String> kinds = ("grades".equals(resource) || "absences".equals(resource)) && planId != null
-                ? planKinds(planId) : Map.of();
-        return contract.items(resource, get(PATHS.get(resource), token, parameters), kinds, semester);
+        // План отвечает ~4 с; грузим его параллельно с ведомостью, чтобы не складывать задержки.
+        Future<Map<String, String>> kinds = ("grades".equals(resource) || "absences".equals(resource))
+                && planId != null ? planLoader.submit(() -> planKinds(planId)) : null;
+        try {
+            JsonNode response = get(PATHS.get(resource), token, parameters);
+            return contract.items(resource, response, kinds != null ? awaitPlan(kinds) : Map.of(), semester);
+        } finally {
+            if (kinds != null && !kinds.isDone()) kinds.cancel(true);
+        }
+    }
+
+    private static Map<String, String> awaitPlan(Future<Map<String, String>> kinds) {
+        try {
+            return kinds.get();
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            kinds.cancel(true);
+            throw AcademicJsonTransport.unavailable();
+        } catch (ExecutionException failure) {
+            return Map.of();
+        }
     }
 
     private Map<String, String> schedule(JsonNode profile, LocalDate monday) {
@@ -211,16 +259,25 @@ class TpuAcademicClient {
         } catch (AcademicSession.Failure failure) {
             return Map.of();
         }
+        var cached = planCache.getIfPresent(id);
+        if (cached != null) return cached;
+        if (planFailures.getIfPresent(id) != null) return Map.of();
         // Один разбор плана на всех: 100 студентов одной группы не должны одновременно скачивать один и тот же план.
-        var cached = planCache.get(id, key -> {
+        var loaded = planCache.get(id, key -> {
             try {
-                var plan = transport.request(URI.create(STUDY_PLAN_BASE + key), "GET", Map.of());
+                var plan = transport.request(URI.create(STUDY_PLAN_BASE + key), "GET", Map.of(), planTimeout);
                 return TpuStudyPlan.parse(plan);
+            } catch (CancellationException cancelled) {
+                throw cancelled;
             } catch (RuntimeException failure) {
+                if (!Thread.currentThread().isInterrupted()) planFailures.put(key, Boolean.TRUE);
+                log.warn("Учебный план {} не загружен: {}",
+                        key, failure instanceof AcademicSession.Failure guarded
+                                ? guarded.getMessage() : failure.getClass().getSimpleName());
                 return null;
             }
         });
-        return cached != null ? cached : Map.of();
+        return loaded != null ? loaded : Map.of();
     }
 
     private static LocalDate requestedWeek(HttpServletRequest request, String resource) {

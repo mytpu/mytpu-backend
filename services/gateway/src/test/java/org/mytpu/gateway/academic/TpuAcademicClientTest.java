@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -238,7 +239,7 @@ class TpuAcademicClientTest {
                   "gruppa":{"plan_id":32865}}]}}
                 """));
         var plan = URI.create("https://up.tpu.ru/up-viewer/ru/rs/up/UPContentBySemestr/32865");
-        when(transport.request(plan, "GET", Map.of())).thenReturn(json.readTree("""
+        when(transport.request(plan, "GET", Map.of(), Duration.ofSeconds(8))).thenReturn(json.readTree("""
                 {"plan":{"rows":[
                   {"name":"Семестр 3","index":"","attestZach":"3","attestEkz":"","attestKP":"","attestKR":""},
                   {"name":"Физика","index":"Б1.1","attestZach":"3","attestEkz":"","attestKP":"","attestKR":""},
@@ -275,7 +276,42 @@ class TpuAcademicClientTest {
                 [{"subject":"Физика","absence":2,"absenceAll":5,"kind":"Зачёт"},
                  {"subject":"Без плана","absence":1,"absenceAll":4}]
                 """));
-        verify(transport, org.mockito.Mockito.times(1)).request(plan, "GET", Map.of());
+        verify(transport, org.mockito.Mockito.times(1))
+                .request(plan, "GET", Map.of(), Duration.ofSeconds(8));
+    }
+
+    @Test
+    void doesNotRetryTheStudyPlanOnEveryGradesRequestAfterAFailure() {
+        var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
+                "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));
+        request.addHeader("X-MyTPU-Session", "b".repeat(43));
+        when(transport.request(eq(IDENTITY), eq("POST"), any())).thenReturn(json.readTree(
+                "{\"ownerId\":\"505601\",\"accessToken\":\"test-access\"}"));
+        when(transport.request(PROFILE, "GET", Map.of())).thenReturn(json.readTree(
+                "{\"user_id\":505601,\"lichnost_id\":505601}"));
+        when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
+                "{\"id\":\"505601\",\"applicationId\":\"registered-app\"}"));
+        var studyInfo = URI.create("https://api.tpu.ru/v2/student/info-study"
+                + "?access_token=test-access&apiKey=test-app");
+        when(transport.request(studyInfo, "GET", Map.of())).thenReturn(json.readTree("""
+                {"data":{"studies":[{"id":203904,"study":{"current":{"semester":3}},
+                  "gruppa":{"plan_id":32865}}]}}
+                """));
+        var plan = URI.create("https://up.tpu.ru/up-viewer/ru/rs/up/UPContentBySemestr/32865");
+        when(transport.request(eq(plan), eq("GET"), any(), any())).thenThrow(AcademicJsonTransport.unavailable());
+        var journals = URI.create("https://api.tpu.ru/v2/client/student/attestation/journals"
+                + "?access_token=test-access&apiKey=test-app&semester=3&student_id=203904");
+        when(transport.request(journals, "GET", Map.of())).thenReturn(json.readTree("""
+                {"data":[{"subject":{"name":"Физика","semester":3},"checkpoints":[{"summary":{"score":80,"limit":100}}]}]}
+                """));
+
+        assertThat(liveClient.read(request, "grades", "registered-app").items()).isEqualTo(json.readTree("""
+                [{"subject":"Физика","score":80,"maxScore":100}]
+                """));
+        assertThat(liveClient.read(request, "grades", "registered-app").items()).isEqualTo(json.readTree("""
+                [{"subject":"Физика","score":80,"maxScore":100}]
+                """));
+        verify(transport, org.mockito.Mockito.times(1)).request(eq(plan), eq("GET"), any(), any());
     }
 
     @Test
