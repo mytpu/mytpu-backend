@@ -1,66 +1,46 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { TPipe } from '../../../core/i18n/t.pipe';
-import { FieldView, IntegrationView, ToolView } from './integrations.model';
+import { IntegrationStatus, IntegrationView, ToolView } from './integrations.model';
 import { IntegrationRowComponent } from './integration-row.component';
 import { ToolRowComponent } from './tool-row.component';
+import { IntegrationGroup, groupIntegrations, integrationGroupView } from './integrations.view';
 
 @Component({
   selector: 'app-integrations-tree',
   standalone: true,
-  imports: [TPipe, IntegrationRowComponent, ToolRowComponent],
+  imports: [IntegrationRowComponent, ToolRowComponent],
   template: `
     <div class="tree-root">
-      @for (group of groups(); track group.id) {
-        @if (group.apiDomain) {
-          <div class="api-head">
-            <span class="api-domain">{{ group.apiDomain }}</span>
-            @if (group.fields.length) {
-              <div class="fields-row">
-                <span class="fields-label">{{ 'mcp.integrations.fieldsLabel' | t }}</span>
-                @for (field of group.fields; track field.name + '|' + field.sensitivity) {
-                  <span [class]="'field-chip sens-' + field.sensitivity">
-                    <span class="field-name">{{ field.name }}</span>
-                    <span class="field-sens">{{ ('mcp.integrations.sensitivity.' + field.sensitivity) | t }}</span>
-                  </span>
-                }
-              </div>
-            }
-          </div>
-        }
-        @for (item of group.items; track item.integration.id) {
-          <div class="integration-node">
-            <app-integration-row
-              [integration]="item.integration"
-              [expanded]="isExpanded(item)"
-              [selected]="selectedIntegrationId() === item.integration.id"
-              [canChange]="canChange()"
-              [hasTools]="item.tools.length > 0"
-              [busy]="busyIntegrations().has(item.integration.id)"
-              [outputFields]="item.outputFields ?? []"
-              [hideFields]="!!group.apiDomain"
-              [hideDomain]="!!group.apiDomain"
-              (toggleExpand)="toggleExpand(item)"
-              (select)="integrationSelect.emit(item)"
-              (toggle)="onIntegToggle(item, $event)"
-            />
+      @for (group of groups(); track group.key) {
+        <div class="integration-node">
+          <app-integration-row
+            [integration]="group.integration"
+            [expanded]="isExpanded(group)"
+            [selected]="isSelected(group)"
+            [canChange]="canChange()"
+            [hasTools]="group.tools.length > 0"
+            [busy]="isBusy(group)"
+            [outputFields]="group.outputFields"
+            (toggleExpand)="toggleExpand(group)"
+            (select)="integrationSelect.emit(groupView(group))"
+            (toggle)="onIntegToggle(group, $event)"
+          />
 
-            @if (isExpanded(item)) {
-              <div class="tools-list" animate.enter="m-reveal-enter" animate.leave="m-reveal-leave">
-                @for (tool of item.tools; track tool.name) {
-                  <app-tool-row
-                    [tool]="tool"
-                    [selected]="selectedTool()?.name === tool.name"
-                    [parentEnabled]="item.integration.enabled"
-                    [canChange]="canChange()"
-                    [busy]="busyTools().has(tool.name)"
-                    (select)="toolSelect.emit({ tool, integration: item.integration })"
-                    (toggle)="onToolToggle(tool, $event)"
-                  />
-                }
-              </div>
-            }
-          </div>
-        }
+          @if (isExpanded(group)) {
+            <div class="tools-list" animate.enter="m-reveal-enter" animate.leave="m-reveal-leave">
+              @for (entry of group.tools; track entry.tool.name) {
+                <app-tool-row
+                  [tool]="entry.tool"
+                  [selected]="selectedTool()?.name === entry.tool.name"
+                  [parentEnabled]="entry.integration.enabled"
+                  [canChange]="canChange()"
+                  [busy]="busyTools().has(entry.tool.name)"
+                  (select)="toolSelect.emit({ tool: entry.tool, integration: entry.integration })"
+                  (toggle)="onToolToggle(entry.tool, $event)"
+                />
+              }
+            </div>
+          }
+        </div>
       }
     </div>
   `,
@@ -89,60 +69,6 @@ import { ToolRowComponent } from './tool-row.component';
       margin-top: 4px;
       margin-left: 48px;
     }
-    .api-head {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      padding: 2px 8px 0;
-    }
-    .api-domain {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--text-secondary);
-    }
-    .fields-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 4px 6px;
-    }
-    .fields-label {
-      font-size: 11px;
-      color: var(--text-secondary);
-    }
-    .field-chip {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 4px;
-      padding: 1px 8px;
-      border: 1px solid var(--border-tile);
-      border-radius: var(--radius-pill);
-      background: var(--bg-tile);
-      line-height: 1.4;
-    }
-    .field-name {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-    .field-sens {
-      font-size: 10px;
-      color: var(--text-secondary);
-    }
-    .field-chip.sens-personal {
-      border-color: var(--warn-icon);
-    }
-    .field-chip.sens-personal .field-sens {
-      color: var(--warn-text);
-    }
-    .field-chip.sens-sensitive {
-      border-color: var(--danger-text);
-    }
-    .field-chip.sens-sensitive .field-sens {
-      color: var(--danger-text);
-    }
   `,
 })
 export class IntegrationsTreeComponent {
@@ -155,67 +81,54 @@ export class IntegrationsTreeComponent {
 
   readonly toolSelect = output<{ tool: ToolView; integration: IntegrationView['integration'] }>();
   readonly integrationSelect = output<IntegrationView>();
-  readonly integToggle = output<{ integration: IntegrationView['integration']; enabled: boolean }>();
+  readonly integToggle = output<{
+    integration: IntegrationStatus;
+    integrations: IntegrationStatus[];
+    enabled: boolean;
+  }>();
   readonly toolToggle = output<{ tool: ToolView; enabled: boolean }>();
 
-  readonly expandedIds = signal<Set<string>>(new Set(['lk', 'rasp', 'lms', 'help', 'devdocs', 'site', 'mail']));
+  readonly expandedIds = signal<Set<string>>(
+    new Set(['api.tpu.ru', 'lk', 'rasp', 'lms', 'help', 'devdocs', 'site', 'mail']),
+  );
 
-  /** Интеграции одного API показываем под одной шапкой: поля собираются из всех инструментов. */
-  readonly groups = computed<ApiGroup[]>(() => {
-    const groups = new Map<string, ApiGroup>();
-    for (const item of this.items()) {
-      const id = item.integration.id;
-      const apiDomain = TPU_API_IDS.has(id) ? 'api.tpu.ru' : '';
-      const groupId = apiDomain || id;
-      let group = groups.get(groupId);
-      if (!group) {
-        group = { id: groupId, apiDomain, items: [], fields: [] };
-        groups.set(groupId, group);
-      }
-      group.items.push(item);
-      for (const field of fieldsOf(item)) {
-        if (!group.fields.some((known) => known.name === field.name && known.sensitivity === field.sensitivity)) {
-          group.fields.push(field);
-        }
-      }
-    }
-    return [...groups.values()];
-  });
+  /** API авторизации, расписание и учебные данные — один блок «API авторизации ТПУ». */
+  readonly groups = computed<IntegrationGroup[]>(() => groupIntegrations(this.items()));
 
-  isExpanded(item: IntegrationView): boolean {
-    return item.tools.length > 0 && this.expandedIds().has(item.integration.id);
+  isExpanded(group: IntegrationGroup): boolean {
+    return group.tools.length > 0 && this.expandedIds().has(group.key);
   }
 
-  toggleExpand(item: IntegrationView): void {
-    if (item.tools.length === 0) return;
-    const id = item.integration.id;
+  toggleExpand(group: IntegrationGroup): void {
+    if (group.tools.length === 0) return;
     const s = new Set(this.expandedIds());
-    if (s.has(id)) s.delete(id);
-    else s.add(id);
+    if (s.has(group.key)) s.delete(group.key);
+    else s.add(group.key);
     this.expandedIds.set(s);
   }
 
-  onIntegToggle(item: IntegrationView, enabled: boolean): void {
-    this.integToggle.emit({ integration: item.integration, enabled });
+  isSelected(group: IntegrationGroup): boolean {
+    const id = this.selectedIntegrationId();
+    return id !== null && group.items.some((item) => item.integration.id === id);
+  }
+
+  isBusy(group: IntegrationGroup): boolean {
+    return group.items.some((item) => this.busyIntegrations().has(item.integration.id));
+  }
+
+  groupView(group: IntegrationGroup): IntegrationView {
+    return integrationGroupView(group);
+  }
+
+  onIntegToggle(group: IntegrationGroup, enabled: boolean): void {
+    this.integToggle.emit({
+      integration: group.integration,
+      integrations: group.items.map((item) => item.integration),
+      enabled,
+    });
   }
 
   onToolToggle(tool: ToolView, enabled: boolean): void {
     this.toolToggle.emit({ tool, enabled });
   }
-}
-
-const TPU_API_IDS = new Set(['academic', 'auth', 'rasp']);
-
-interface ApiGroup {
-  id: string;
-  apiDomain: string;
-  items: IntegrationView[];
-  fields: FieldView[];
-}
-
-function fieldsOf(item: IntegrationView): FieldView[] {
-  return [
-    ...(item.outputFields ?? []),
-    ...item.tools.flatMap((tool) => tool.outputFields ?? []),
-  ];
 }
