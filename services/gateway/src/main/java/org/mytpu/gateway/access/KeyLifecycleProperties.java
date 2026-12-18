@@ -96,12 +96,12 @@ public record KeyLifecycleProperties(
 
     /** Умолчания по типу; тип без настройки получает их же. */
     private static final Map<String, Ttl> DEFAULT_TTL = Map.of(
-            "person", new Ttl(30, 90),
+            "person", new Ttl(30, 365),
             "server", new Ttl(90, 365),
-            "demo", new Ttl(7, 14));
+            "demo", new Ttl(7, 30));
 
     public KeyLifecycleProperties {
-        maxDaysWithoutNetworks = maxDaysWithoutNetworks == null ? 30 : maxDaysWithoutNetworks;
+        maxDaysWithoutNetworks = maxDaysWithoutNetworks == null ? 365 : maxDaysWithoutNetworks;
         decoyDays = decoyDays == null ? 365 : decoyDays;
         inactiveAfter = inactiveAfter == null ? Duration.ofDays(45) : inactiveAfter;
         expiryWarnDays = expiryWarnDays == null ? List.of(14, 3) : List.copyOf(expiryWarnDays);

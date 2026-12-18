@@ -101,6 +101,17 @@
                 >
                   <app-icon name="refresh" [size]="16" />
                 </button>
+                @if (k.enabled && !k.decoy) {
+                  <button
+                    type="button"
+                    class="action-icon-btn"
+                    [disabled]="!canChange()"
+                    [attr.title]="canChange() ? ('mcp.keys.actionExtend' | t) : ('mcp.keys.readonlyHint' | t)"
+                    (click)="canChange() && extendingKey.set(k)"
+                  >
+                    <app-icon name="calendar" [size]="16" />
+                  </button>
+                }
                 <button
                   type="button"
                   class="action-icon-btn"
@@ -134,6 +145,17 @@
       [submitting]="submitting()"
       (submitReissue)="submitReissue($event)"
       (cancel)="reissuingKey.set(null)"
+    />
+  }
+
+  @if (extendingKey(); as ext) {
+    <app-extend-dialog
+      animate.enter="m-dialog-enter"
+      animate.leave="m-dialog-leave"
+      [submitting]="submitting()"
+      [maxDays]="extendMaxDays(ext)"
+      (submitExtend)="submitExtend($event)"
+      (cancel)="extendingKey.set(null)"
     />
   }
 

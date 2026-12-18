@@ -14,6 +14,7 @@ import { KeysApi } from './keys.api';
 import { IssuedKey, KeyView, ResumeRequest } from './keys.model';
 import { KeysFilterComponent } from './keys-filter.component';
 import { ReissueDialogComponent } from './reissue-dialog.component';
+import { ExtendDialogComponent } from './extend-dialog.component';
 import { RevokeDialogComponent } from './revoke-dialog.component';
 import { ResumeDialogComponent } from './resume-dialog.component';
 
@@ -31,6 +32,7 @@ import { ResumeDialogComponent } from './resume-dialog.component';
     KeyCreatedDialogComponent,
     KeysFilterComponent,
     ReissueDialogComponent,
+    ExtendDialogComponent,
     RevokeDialogComponent,
     ResumeDialogComponent,
   ],
@@ -51,6 +53,7 @@ export class KeysPage implements OnInit {
   readonly scopeFilter = signal<string>('all');
 
   readonly reissuingKey = signal<KeyView | null>(null);
+  readonly extendingKey = signal<KeyView | null>(null);
   readonly revokingKey = signal<KeyView | null>(null);
   readonly resumingKey = signal<KeyView | null>(null);
   readonly createdKey = signal<IssuedKey | null>(null);
@@ -66,7 +69,7 @@ export class KeysPage implements OnInit {
     { title: this.i18n.t('mcp.keys.colActivity'), width: '100px' },
     { title: this.i18n.t('mcp.keys.colCalls'), width: '70px', align: 'right' },
     { title: this.i18n.t('mcp.keys.colGeo'), width: '120px' },
-    { title: '', width: '130px', align: 'right' },
+    { title: '', width: '170px', align: 'right' },
   ];
 
   readonly activeCount = computed(() => {
@@ -149,6 +152,24 @@ export class KeysPage implements OnInit {
       },
       error: () => this.submitting.set(false),
     });
+  }
+
+  submitExtend(days: number): void {
+    const k = this.extendingKey();
+    if (!k) return;
+    this.submitting.set(true);
+    this.api.extend(k.id, days).subscribe({
+      next: () => {
+        this.submitting.set(false);
+        this.extendingKey.set(null);
+        this.loadKeys();
+      },
+      error: () => this.submitting.set(false),
+    });
+  }
+
+  extendMaxDays(k: KeyView): number {
+    return k.kind === 'demo' ? 30 : 365;
   }
 
   submitRevoke(): void {

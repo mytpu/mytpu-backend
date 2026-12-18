@@ -65,10 +65,7 @@ export class KeyWizardPage implements OnInit {
 
   readonly maxDays = computed(() => {
     const k = this.form.controls.kind.value;
-    const hasNets = this.parsedNetworks().length > 0;
-    if (k === 'demo') return 14;
-    if (k === 'server') return 365;
-    return hasNets ? 90 : 30;
+    return k === 'demo' ? 30 : 365;
   });
 
   readonly expiryDate = computed(() => {
@@ -93,7 +90,7 @@ export class KeyWizardPage implements OnInit {
       return;
     }
     this.form.controls.kind.valueChanges.subscribe((k) => {
-      if (k === 'demo' && this.form.controls.days.value > 14) this.form.controls.days.setValue(7);
+      if (k === 'demo' && this.form.controls.days.value > 30) this.form.controls.days.setValue(7);
       else if (k === 'server' && this.form.controls.days.value === 30) this.form.controls.days.setValue(90);
     });
     const editId = this.route.snapshot.queryParamMap.get('edit');

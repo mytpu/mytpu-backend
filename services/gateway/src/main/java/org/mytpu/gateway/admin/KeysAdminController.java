@@ -66,6 +66,10 @@ public class KeysAdminController {
     public record Reissue(Integer graceHours) {
     }
 
+    /** Новый срок действия в днях от текущего момента; секрет и права ключа не меняются. */
+    public record Extend(Long days) {
+    }
+
     private final ApiClientAdmin keys;
     private final ApiClientStore store;
     private final KeyRules rules;
@@ -130,6 +134,19 @@ public class KeysAdminController {
             ApiClientStore.IssuedKey issued = keys.reissue(existing(id), grace);
             audit.record(actor, "key.reissue", "key", id, before, view(id));
             return new Issued(id, issued.key(), mcpCommand.command(issued.key()));
+        });
+    }
+
+    @PostMapping("/admin/api/keys/{id}/extend")
+    public KeyView extend(@PathVariable String id, @RequestBody(required = false) Extend body, HttpServletRequest request) {
+        ApiClient actor = McpKeyFilter.caller(request);
+        long days = body == null || body.days() == null ? 0 : body.days();
+        return tx.execute(status -> {
+            KeyView before = view(id);
+            keys.extend(existing(id), days);
+            KeyView after = view(id);
+            audit.record(actor, "key.extend", "key", id, before, after);
+            return after;
         });
     }
 

@@ -124,6 +124,28 @@ public class ApiClientAdmin {
         return new ApiClientStore.IssuedKey(current.id(), key);
     }
 
+    /**
+     * Продление без смены секрета: новый срок считается от текущего момента, короткий срок не уменьшает
+     * действующий. Правила типа/сетей те же, что при выдаче; напоминания об истечении сработают заново.
+     */
+    public ApiClient extend(ApiClient current, long days) {
+        if (current.decoy()) {
+            throw new KeyRules.Violation("decoy_with_rights");
+        }
+        rules.checkDays(current.kind(), false, current.allowedNetworks(), days);
+        Instant now = Instant.now();
+        Instant next = now.plus(Duration.ofDays(days));
+        if (current.expiresAt() != null && current.expiresAt().isAfter(next)) {
+            next = current.expiresAt();
+        }
+        jdbc.sql("UPDATE api_clients SET expires_at = :expires, expiry_warned_days = NULL WHERE id = :id")
+                .param("id", current.id())
+                .param("expires", Timestamp.from(next))
+                .update();
+        store.invalidate(current.id());
+        return find(current.id()).orElseThrow();
+    }
+
     /** Отзыв: ключ (и прежний после перевыпуска) перестаёт приниматься. */
     public void revoke(ApiClient current) {
         jdbc.sql("UPDATE api_clients SET enabled = false, previous_key_until = NULL WHERE id = :id")

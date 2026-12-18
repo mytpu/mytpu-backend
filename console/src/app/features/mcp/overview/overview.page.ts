@@ -80,7 +80,7 @@ export class OverviewPage implements OnInit {
     const tools = this.view()?.stats.tools ?? [];
     if (!tools.length) return '—';
     const maxP95 = Math.max(...tools.map((t) => t.p95Ms ?? 0));
-    return maxP95 > 0 ? `${maxP95} мс` : '—';
+    return this.p95Label(maxP95);
   });
 
   readonly activeClientsCount = computed(() => {
@@ -125,7 +125,16 @@ export class OverviewPage implements OnInit {
 
   toolP95(toolName: string): string {
     const t = this.view()?.stats.tools.find((item) => item.tool === toolName);
-    return t?.p95Ms ? `${t.p95Ms} мс` : '—';
+    return this.p95Label(t?.p95Ms);
+  }
+
+  /** p95 в обзоре — верхняя граница корзины гистограммы, поэтому показываем её как «≤ …». */
+  p95Label(ms: number | null | undefined, showP95 = false): string {
+    if (ms === null || ms === undefined || ms <= 0) return '—';
+    const duration = ms >= 1000
+      ? `${String(Number((ms / 1000).toFixed(1))).replace('.', ',')} с`
+      : `${ms} мс`;
+    return `≤ ${duration}${showP95 ? ' (p95)' : ''}`;
   }
 
   toolCalls(toolName: string): string {

@@ -37,26 +37,50 @@ class DocumentsController(private val jdbc: JdbcClient) {
         @RequestParam(required = false) source: Long?,
         @RequestParam(required = false) status: String?,
         @RequestParam(required = false) before: Long?,
+        @RequestParam(defaultValue = "0") offset: Int,
         @RequestParam(defaultValue = "50") limit: Int,
     ): List<DocumentRow> {
+        val (where, params) = documentFilter(q, source, status)
+        before?.let { where.append(" AND d.id < :before"); params["before"] = it }
+        var spec = jdbc.sql(
+            """
+            SELECT d.*, (SELECT count(*) FROM sections s WHERE s.document_id = d.id) AS n_sections,
+                   (SELECT count(*) FROM sections s JOIN chunks c ON c.section_id = s.id WHERE s.document_id = d.id) AS n_chunks
+            FROM documents d $where ORDER BY d.id DESC LIMIT :limit OFFSET :offset
+            """,
+        )
+        params.forEach { (k, v) -> spec = spec.param(k, v) }
+        spec = spec.param("limit", limit.coerceIn(1, 200)).param("offset", offset.coerceAtLeast(0))
+        return spec.query { rs, _ -> row(rs) }.list()
+    }
+
+    @GetMapping("/admin/documents/count")
+    fun count(
+        @RequestParam(required = false) q: String?,
+        @RequestParam(required = false) source: Long?,
+        @RequestParam(required = false) status: String?,
+    ): Map<String, Long> {
+        val (where, params) = documentFilter(q, source, status)
+        var spec = jdbc.sql("SELECT count(*) FROM documents d $where")
+        params.forEach { (k, v) -> spec = spec.param(k, v) }
+        val total = spec.query { rs, _ -> rs.getLong(1) }.single()
+        return mapOf("total" to total)
+    }
+
+    private fun documentFilter(
+        q: String?,
+        source: Long?,
+        status: String?,
+    ): Pair<StringBuilder, MutableMap<String, Any>> {
         val where = StringBuilder("WHERE true")
-        val params = mutableMapOf<String, Any>("limit" to limit.coerceIn(1, 200))
+        val params = mutableMapOf<String, Any>()
         if (!q.isNullOrBlank()) {
             where.append(" AND (d.title ILIKE :q OR d.url ILIKE :q)")
             params["q"] = "%" + q.trim().take(200).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         }
         source?.let { where.append(" AND d.source_id = :source"); params["source"] = it }
         if (!status.isNullOrBlank()) { where.append(" AND d.status = :status"); params["status"] = status }
-        before?.let { where.append(" AND d.id < :before"); params["before"] = it }
-        var spec = jdbc.sql(
-            """
-            SELECT d.*, (SELECT count(*) FROM sections s WHERE s.document_id = d.id) AS n_sections,
-                   (SELECT count(*) FROM sections s JOIN chunks c ON c.section_id = s.id WHERE s.document_id = d.id) AS n_chunks
-            FROM documents d $where ORDER BY d.id DESC LIMIT :limit
-            """,
-        )
-        params.forEach { (k, v) -> spec = spec.param(k, v) }
-        return spec.query { rs, _ -> row(rs) }.list()
+        return where to params
     }
 
     @GetMapping("/admin/documents/{id}")

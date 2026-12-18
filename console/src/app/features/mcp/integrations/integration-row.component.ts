@@ -75,25 +75,44 @@ import { FieldView, IntegrationStatus } from './integrations.model';
       padding: 10px 8px;
       border-radius: var(--radius-card);
       cursor: pointer;
+      position: relative;
+      isolation: isolate;
     }
     .integration-row:hover {
       background: var(--bg-nested);
     }
     .integration-row.is-selected {
+      background: transparent;
+    }
+    .integration-row.is-selected::before {
+      content: '';
+      position: absolute;
+      inset: 3px 6px;
+      border: 1px solid var(--green-icon);
+      border-radius: 6px;
       background: var(--green-soft);
+      z-index: -1;
     }
     .expand-btn {
       background: transparent;
       border: none;
-      padding: 0;
+      width: 32px;
+      height: 32px;
+      padding: 8px;
       color: var(--text-muted);
       cursor: pointer;
       display: flex;
       align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border-radius: 8px;
+    }
+    .expand-btn:hover {
+      background: var(--bg-nested);
     }
     .expand-spacer {
-      width: 16px;
-      height: 16px;
+      width: 32px;
+      height: 32px;
       flex-shrink: 0;
     }
     .source-sq {

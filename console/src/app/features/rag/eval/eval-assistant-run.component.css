@@ -87,9 +87,10 @@
 }
 
 .misses-table col.col-question { width: 38%; }
-.misses-table col.col-failures { width: 17%; }
-.misses-table col.col-expected { width: 24%; }
-.misses-table col.col-calls { width: 21%; }
+.misses-table col.col-failures { width: 13%; }
+.misses-table col.col-expected { width: 20%; }
+.misses-table col.col-calls { width: 14%; }
+.misses-table col.col-answer { width: 25%; }
 
 .misses-table th {
   padding: var(--space-2) var(--space-3);
@@ -144,6 +145,12 @@
   font-size: 12px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
+}
+
+.answer-cell {
+  font-size: 13px;
+  color: var(--text-primary);
+  white-space: pre-wrap;
 }
 
 .mono {

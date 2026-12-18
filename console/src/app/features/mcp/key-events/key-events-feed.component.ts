@@ -89,6 +89,26 @@ export class KeyEventsFeedComponent {
     return this.i18n.t(info.labelKey);
   }
 
+  /** Сырое событие истечения приходит как `d=3 until=2026-...`; в ленте показываем срок по-человечески. */
+  formatDetail(e: KeyEventView): string {
+    if (e.event === 'key.expiring') {
+      const days = e.detail?.match(/(?:^|\s)d=(\d+)/)?.[1];
+      const until = e.detail?.match(/(?:^|\s)until=(\S+)/)?.[1];
+      if (days && until) {
+        const date = new Date(until);
+        if (!Number.isNaN(date.getTime())) {
+          return this.i18n.t('mcp.events.expiringDetail', {
+            days,
+            date: date.toLocaleString('ru-RU', {
+              day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+            }),
+          });
+        }
+      }
+    }
+    return e.detail || '—';
+  }
+
   formatTime(iso: string): string {
     const d = new Date(iso);
     return `${d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;

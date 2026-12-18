@@ -157,7 +157,7 @@
               <div class="slow-item">
                 <span class="slow-tag">{{ t.tool }}</span>
             <app-badge kind="warn" [bordered]="false">
-                  {{ 'mcp.overview.ms' | t: { ms: t.p95Ms || t.avgMs } }}
+                  {{ p95Label(t.p95Ms, true) }}
                 </app-badge>
               </div>
             }
