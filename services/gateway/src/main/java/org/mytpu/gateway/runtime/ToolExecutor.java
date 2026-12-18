@@ -24,6 +24,8 @@ import org.mytpu.tool.api.ToolResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -103,7 +105,7 @@ public class ToolExecutor {
             return released;
         }
 
-        ToolResult<?> result = invoke(state);
+        ToolResult<?> result = invoke(state, RequestContextHolder.getRequestAttributes());
         if (result instanceof ToolResult.Ok<?> || result instanceof ToolResult.NeedsChoice<?>) {
             cache.put(cacheKey, result, disclosure.cacheTtl(descriptor, settings.cacheTtl(descriptor)));
         }
@@ -120,9 +122,25 @@ public class ToolExecutor {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private ToolResult<?> invoke(CallState state) {
+    private ToolResult<?> invoke(CallState state, RequestAttributes attributes) {
         Tool tool = state.tool().tool();
-        Future<ToolResult<?>> future = calls.submit(() -> (ToolResult<?>) tool.call(state.request().context(), state.input()));
+        Future<ToolResult<?>> future = calls.submit(() -> {
+            // Виртуальный поток не наследует поток запроса: инструменты (auth_user, academic_*) берут оттуда сессию
+            if (attributes == null) {
+                return (ToolResult<?>) tool.call(state.request().context(), state.input());
+            }
+            RequestAttributes previous = RequestContextHolder.getRequestAttributes();
+            RequestContextHolder.setRequestAttributes(attributes, false);
+            try {
+                return (ToolResult<?>) tool.call(state.request().context(), state.input());
+            } finally {
+                if (previous == null) {
+                    RequestContextHolder.resetRequestAttributes();
+                } else {
+                    RequestContextHolder.setRequestAttributes(previous, false);
+                }
+            }
+        });
         try {
             return future.get(settings.timeout(state.tool().descriptor()).toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {

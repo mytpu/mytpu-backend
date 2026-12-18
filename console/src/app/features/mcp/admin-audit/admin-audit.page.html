@@ -1,4 +1,4 @@
-<div class="admin-audit-page">
+<div class="admin-audit-page" [attr.aria-busy]="loading()">
   <div class="top-actions">
     @if (exportError()) {
       <span class="export-error" role="alert">{{ exportError() }}</span>
@@ -51,16 +51,16 @@
     <div class="range-error" role="alert" animate.enter="m-reveal-enter">{{ rangeError()! | t }}</div>
   }
 
-  @if (loading()) {
+  @if (loading() && !hasRows()) {
     <app-skeleton height="480px" radius="16px" />
-  } @else if (error()) {
+  } @else if (error() && !hasRows()) {
     <app-empty-state
       icon="alert"
       [title]="'mcp.adminAudit.error' | t"
       [actionText]="'actions.retry' | t"
       (action)="loadData()"
     />
-  } @else if (rows().length === 0) {
+  } @else if (!hasRows()) {
     <app-empty-state
       icon="search"
       [title]="'mcp.adminAudit.emptyTitle' | t"
@@ -69,6 +69,12 @@
       (action)="resetFilters()"
     />
   } @else {
+    @if (loading()) {
+      <div class="refresh-status" role="status">{{ 'mcp.adminAudit.loading' | t }}</div>
+    }
+    @if (error()) {
+      <div class="inline-error" role="alert">{{ 'mcp.adminAudit.error' | t }}</div>
+    }
     <app-table [columns]="columns">
       @for (item of rows(); track item.row.id) {
         @let open = expanded().has(item.row.id);
@@ -148,7 +154,7 @@
 
     @if (hasMore()) {
       <div class="more-row">
-        <app-button kind="outline" [disabled]="loadingMore()" (btnClick)="loadMore()">
+        <app-button kind="outline" [disabled]="loadingMore() || loading()" (btnClick)="loadMore()">
           {{ 'mcp.adminAudit.loadMore' | t }}
         </app-button>
       </div>

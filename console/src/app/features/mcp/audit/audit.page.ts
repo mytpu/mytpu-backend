@@ -25,8 +25,10 @@ export class AuditPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly calls = signal<CallRow[]>([]);
+  readonly hasRows = computed(() => this.calls().length > 0);
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
+  private requestSeq = 0;
 
   readonly rangeFrom = signal<Date>(rangeForPeriod('today').from);
   readonly rangeTo = signal<Date>(rangeForPeriod('today').to);
@@ -62,7 +64,7 @@ export class AuditPage implements OnInit {
   ngOnInit(): void {
     this.loadCalls();
     const timer = setInterval(() => {
-      if (this.liveWatch() && !this.isScrollPaused()) {
+      if (this.liveWatch() && !this.isScrollPaused() && !this.loading()) {
         this.pollCalls();
       }
     }, 5000);
@@ -70,18 +72,21 @@ export class AuditPage implements OnInit {
   }
 
   loadCalls(): void {
+    const seq = ++this.requestSeq;
     this.loading.set(true);
     this.error.set(null);
     this.api
       .getCalls(this.callFilters(100))
       .subscribe({
         next: (rows) => {
+          if (seq !== this.requestSeq) return;
           this.knownIds = new Set(rows.map((r) => r.id));
           this.recordClients(rows);
           this.calls.set(rows);
           this.loading.set(false);
         },
         error: (err) => {
+          if (seq !== this.requestSeq) return;
           this.error.set(err.message || 'Error');
           this.loading.set(false);
         },
@@ -89,10 +94,12 @@ export class AuditPage implements OnInit {
   }
 
   private pollCalls(): void {
+    const seq = ++this.requestSeq;
     this.api
       .getCalls(this.callFilters(100))
       .subscribe({
         next: (rows) => {
+          if (seq !== this.requestSeq) return;
           const freshIds: number[] = [];
           for (const r of rows) {
             if (!this.knownIds.has(r.id)) {

@@ -1,10 +1,12 @@
-import { computed, inject, Injectable, signal, WritableSignal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { SessionStore } from '../../../core/session/session.store';
 import { IntegrationsApi } from './integrations.api';
-import { IntegrationView, LimitsChange, ToolView } from './integrations.model';
+import { IntegrationStatus, IntegrationView, LimitsChange, ToolView } from './integrations.model';
 import {
   defaultSelection,
   filterIntegrations,
+  groupIntegrations,
+  integrationGroupView,
   replaceIntegration,
   replaceTool,
   setBusy,
@@ -14,6 +16,8 @@ export interface PendingDisable {
   type: 'integration' | 'tool';
   id: string;
   name: string;
+  /** Все интеграции блока (API авторизации = auth + rasp + academic). */
+  ids?: string[];
 }
 
 @Injectable()
@@ -29,7 +33,9 @@ export class IntegrationsStore {
   readonly selectedIntegration = signal<IntegrationView['integration'] | null>(null);
   readonly selectedIntegrationDetails = computed(() => {
     const id = this.selectedIntegration()?.id;
-    return id ? this.items().find((item) => item.integration.id === id) ?? null : null;
+    if (!id) return null;
+    const group = groupIntegrations(this.items()).find((item) => item.integration.id === id);
+    return group ? integrationGroupView(group) : null;
   });
   readonly savingLimits = signal<boolean>(false);
   readonly busyIntegrations = signal<ReadonlySet<string>>(new Set<string>());
@@ -37,7 +43,12 @@ export class IntegrationsStore {
   readonly toggleError = signal<string | null>(null);
   readonly pendingDisable = signal<PendingDisable | null>(null);
   readonly submittingDisable = signal<boolean>(false);
-  readonly disabledToastItem = signal<{ name: string; type: 'integration' | 'tool'; id: string } | null>(null);
+  readonly disabledToastItem = signal<{
+    name: string;
+    type: 'integration' | 'tool';
+    id: string;
+    ids?: string[];
+  } | null>(null);
 
   readonly canChange = computed(() => this.sessionStore.canChange());
   readonly filteredItems = computed(() => filterIntegrations(this.items(), this.searchQuery()));
@@ -77,26 +88,21 @@ export class IntegrationsStore {
     this.selectedIntegration.set(item.integration);
   }
 
-  onIntegToggle(event: { integration: IntegrationView['integration']; enabled: boolean }): void {
-    const id = event.integration.id;
-    if (this.busyIntegrations().has(id)) return;
+  onIntegToggle(event: { integration: IntegrationStatus; integrations?: IntegrationStatus[]; enabled: boolean }): void {
+    const ids = event.integrations?.length ? event.integrations.map((item) => item.id) : [event.integration.id];
+    if (ids.some((id) => this.busyIntegrations().has(id))) return;
     if (!event.enabled) {
-      this.pendingDisable.set({ type: 'integration', id, name: event.integration.title });
+      this.pendingDisable.set({ type: 'integration', id: event.integration.id, name: event.integration.title, ids });
       return;
     }
     this.toggleError.set(null);
-    this.busyIntegrations.update((set) => setBusy(set, id, true));
-    this.api.updateIntegrationState(id, { enabled: true }).subscribe({
-      next: (updated) => {
-        this.items.update((list) => replaceIntegration(list, updated));
-        this.syncSelectedIntegration(updated);
-        this.busyIntegrations.update((set) => setBusy(set, id, false));
-      },
-      error: () => {
-        this.busyIntegrations.update((set) => setBusy(set, id, false));
+    this.markIntegrationsBusy(ids, true);
+    this.setIntegrationsEnabled(ids, true, undefined,
+      () => this.markIntegrationsBusy(ids, false),
+      () => {
+        this.markIntegrationsBusy(ids, false);
         this.toggleError.set(event.integration.title);
-      },
-    });
+      });
   }
 
   onToolToggle(event: { tool: ToolView; enabled: boolean }): void {
@@ -125,14 +131,39 @@ export class IntegrationsStore {
     if (!p) return;
     this.toggleError.set(null);
     this.submittingDisable.set(true);
-    this.setEnabled(p.type, p.id, false, reason, () => {
+    const close = () => {
       this.submittingDisable.set(false);
       this.pendingDisable.set(null);
-      this.disabledToastItem.set({ name: p.name, type: p.type, id: p.id });
-    }, () => {
-      this.submittingDisable.set(false);
-      this.pendingDisable.set(null);
+    };
+    const failed = () => {
+      close();
       this.toggleError.set(p.name);
+    };
+    if (p.type === 'integration') {
+      const ids = p.ids?.length ? p.ids : [p.id];
+      this.markIntegrationsBusy(ids, true);
+      this.setIntegrationsEnabled(ids, false, reason, () => {
+        this.markIntegrationsBusy(ids, false);
+        close();
+        this.disabledToastItem.set({ name: p.name, type: p.type, id: p.id, ids: p.ids });
+      }, () => {
+        this.markIntegrationsBusy(ids, false);
+        failed();
+      });
+      return;
+    }
+    this.markToolBusy(p.id, true);
+    this.api.updateToolState(p.id, { enabled: false, reason }).subscribe({
+      next: (updated) => this.replaceTool(updated),
+      error: () => {
+        this.markToolBusy(p.id, false);
+        failed();
+      },
+      complete: () => {
+        this.markToolBusy(p.id, false);
+        close();
+        this.disabledToastItem.set({ name: p.name, type: p.type, id: p.id });
+      },
     });
   }
 
@@ -140,8 +171,30 @@ export class IntegrationsStore {
     const item = this.disabledToastItem();
     if (!item) return;
     this.toggleError.set(null);
-    this.setEnabled(item.type, item.id, true, undefined, () => this.disabledToastItem.set(null),
-      () => this.toggleError.set(item.name));
+    if (item.type === 'integration') {
+      const ids = item.ids?.length ? item.ids : [item.id];
+      this.markIntegrationsBusy(ids, true);
+      this.setIntegrationsEnabled(ids, true, undefined, () => {
+        this.markIntegrationsBusy(ids, false);
+        this.disabledToastItem.set(null);
+      }, () => {
+        this.markIntegrationsBusy(ids, false);
+        this.toggleError.set(item.name);
+      });
+      return;
+    }
+    this.markToolBusy(item.id, true);
+    this.api.updateToolState(item.id, { enabled: true }).subscribe({
+      next: (updated) => this.replaceTool(updated),
+      error: () => {
+        this.markToolBusy(item.id, false);
+        this.toggleError.set(item.name);
+      },
+      complete: () => {
+        this.markToolBusy(item.id, false);
+        this.disabledToastItem.set(null);
+      },
+    });
   }
 
   onSaveLimits(change: LimitsChange): void {
@@ -161,39 +214,37 @@ export class IntegrationsStore {
     this.onSaveLimits({ cacheTtlSeconds: null, timeoutMs: null, ratePerMinute: null });
   }
 
-  /** Включить или выключить интеграцию либо инструмент и обновить строку в дереве. */
-  private setEnabled(type: PendingDisable['type'], id: string, enabled: boolean, reason: string | undefined,
-                     done: () => void, failed?: () => void): void {
+  private markIntegrationsBusy(ids: string[], busy: boolean): void {
+    this.busyIntegrations.update((set) => {
+      let next: ReadonlySet<string> = set;
+      for (const id of ids) next = setBusy(next, id, busy);
+      return next;
+    });
+  }
+
+  private markToolBusy(name: string, busy: boolean): void {
+    this.busyTools.update((set) => setBusy(set, name, busy));
+  }
+
+  /** У блока «API авторизации ТПУ» один переключатель, а в каталоге — несколько интеграций. */
+  private setIntegrationsEnabled(ids: string[], enabled: boolean, reason: string | undefined,
+                                 done: () => void, failed: () => void): void {
     const body = reason === undefined ? { enabled } : { enabled, reason };
-    const busy: WritableSignal<ReadonlySet<string>> =
-      type === 'integration' ? this.busyIntegrations : this.busyTools;
-    busy.update((set) => setBusy(set, id, true));
-    if (type === 'integration') {
-      this.api.updateIntegrationState(id, body).subscribe({
+    const next = (index: number): void => {
+      if (index >= ids.length) {
+        done();
+        return;
+      }
+      this.api.updateIntegrationState(ids[index]!, body).subscribe({
         next: (updated) => {
           this.items.update((list) => replaceIntegration(list, updated));
-          this.syncSelectedIntegration(updated);
-          busy.update((set) => setBusy(set, id, false));
-          done();
+          this.syncSelectedIntegration();
         },
-        error: () => {
-          busy.update((set) => setBusy(set, id, false));
-          failed?.();
-        },
+        error: () => failed(),
+        complete: () => next(index + 1),
       });
-    } else {
-      this.api.updateToolState(id, body).subscribe({
-        next: (updated) => {
-          this.replaceTool(updated);
-          busy.update((set) => setBusy(set, id, false));
-          done();
-        },
-        error: () => {
-          busy.update((set) => setBusy(set, id, false));
-          failed?.();
-        },
-      });
-    }
+    };
+    next(0);
   }
 
   private replaceTool(updated: ToolView): void {
@@ -203,9 +254,10 @@ export class IntegrationsStore {
     }
   }
 
-  private syncSelectedIntegration(updated: IntegrationView): void {
-    if (this.selectedIntegration()?.id === updated.integration.id) {
-      this.selectedIntegration.set(updated.integration);
-    }
+  private syncSelectedIntegration(): void {
+    const selected = this.selectedIntegration();
+    if (!selected) return;
+    const group = groupIntegrations(this.items()).find((item) => item.integration.id === selected.id);
+    if (group) this.selectedIntegration.set(group.integration);
   }
 }
