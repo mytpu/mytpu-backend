@@ -98,7 +98,7 @@ if [ "$identity_enabled" = true ]; then
         }
     }
 
-    @web_pages path / /assistant /schedule /map /services /profile /auth/return
+    @web_pages path / /assistant /schedule /academics /map /services /profile /auth/return
     handle @web_pages {
         root * "$web_root"
         rewrite * /index.html

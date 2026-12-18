@@ -71,12 +71,14 @@ final class AcademicFixtureSchema {
                     JsonNode score = row.path("score");
                     JsonNode max = row.path("maxScore");
                     Set<String> allowed = Set.of("subject", "score", "maxScore", "kind");
-                    boolean keys = row.has("score") && row.has("maxScore");
-                    for (String key : row.propertyNames()) keys &= allowed.contains(key);
-                    require(keys && (!row.has("kind") || (text(row, "kind") && !row.path("kind").asText().isBlank()))
+                    boolean keys = row.propertyNames().stream().allMatch(allowed::contains);
+                    boolean noScores = !row.has("score") && !row.has("maxScore");
+                    boolean scores = noScores || (row.has("score") && row.has("maxScore")
                             && score.isIntegralNumber() && score.canConvertToInt()
                             && max.isIntegralNumber() && max.canConvertToInt()
-                            && score.asInt() >= 0 && max.asInt() > 0 && score.asInt() <= max.asInt(), resource);
+                            && score.asInt() >= 0 && max.asInt() > 0 && score.asInt() <= max.asInt());
+                    require(keys && scores
+                            && (!row.has("kind") || (text(row, "kind") && !row.path("kind").asText().isBlank())), resource);
                 }
                 case "absences" -> {
                     JsonNode absence = row.path("absence");
