@@ -16,8 +16,17 @@ export class DocumentsApi {
     if (filter.source) params = params.set('source', filter.source);
     if (filter.status && filter.status !== 'all') params = params.set('status', filter.status);
     if (filter.before) params = params.set('before', filter.before);
+    if (filter.offset) params = params.set('offset', filter.offset);
     if (filter.limit) params = params.set('limit', filter.limit);
     return this.client.get<DocumentRow[]>('/rag/documents', { params });
+  }
+
+  count(filter: DocumentFilter = {}): Observable<{ total: number }> {
+    let params = new HttpParams();
+    if (filter.q?.trim()) params = params.set('q', filter.q.trim());
+    if (filter.source) params = params.set('source', filter.source);
+    if (filter.status && filter.status !== 'all') params = params.set('status', filter.status);
+    return this.client.get<{ total: number }>('/rag/documents/count', { params });
   }
 
   updateStatus(id: number, status: 'active' | 'disabled'): Observable<DocumentRow> {

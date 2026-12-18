@@ -64,6 +64,7 @@
                   <col class="col-failures" />
                   <col class="col-expected" />
                   <col class="col-calls" />
+                  <col class="col-answer" />
                 </colgroup>
                 <thead>
                   <tr>
@@ -71,6 +72,7 @@
                     <th>{{ 'rag.eval.assistant.colFailures' | t }}</th>
                     <th>{{ 'rag.eval.assistant.colExpected' | t }}</th>
                     <th>{{ 'rag.eval.assistant.colCalls' | t }}</th>
+                    <th>{{ 'rag.eval.assistant.colAnswer' | t }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -103,6 +105,9 @@
                       <td>
                         <span class="mono">{{ formatCalls(row.calls) }}</span>
                         <div class="cell-note">{{ row.outcome }}</div>
+                      </td>
+                      <td>
+                        <div class="answer-cell">{{ row.answer || '—' }}</div>
                       </td>
                     </tr>
                   }

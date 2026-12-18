@@ -18,6 +18,10 @@ export class KeysApi {
     return this.client.post<IssuedKey>(`/keys/${id}/reissue`, body);
   }
 
+  extend(id: string, days: number): Observable<KeyView> {
+    return this.client.post<KeyView>(`/keys/${id}/extend`, { days });
+  }
+
   revoke(id: string): Observable<KeyView> {
     return this.client.post<KeyView>(`/keys/${id}/revoke`, {});
   }

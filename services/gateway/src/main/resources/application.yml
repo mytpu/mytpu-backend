@@ -107,11 +107,11 @@ mytpu:
     keys:
       # Сроки действия по типам ключей: по умолчанию и максимум (в днях)
       ttl:
-        person: {default-days: 30, max-days: 90}
+        person: {default-days: 30, max-days: 365}
         server: {default-days: 90, max-days: 365}
-        demo: {default-days: 7, max-days: 14}
+        demo: {default-days: 7, max-days: 30}
       # Предел срока ключа без указания сетей (в днях)
-      max-days-without-networks: 30
+      max-days-without-networks: 365
       # Срок действия ключа-ловушки (в днях)
       decoy-days: 365
       # Приостановка ключа после неактивности

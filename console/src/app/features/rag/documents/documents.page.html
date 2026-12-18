@@ -58,6 +58,25 @@
       (action)="resetFilters()"
     />
   } @else {
+    <div class="pager" role="navigation" aria-label="Страницы документов">
+      @for (p of pageNumbers(); track $index) {
+        @if (p === null) {
+          <span class="page-gap" aria-hidden="true">…</span>
+        } @else {
+          <button
+            type="button"
+            class="page-btn"
+            [class.active]="p === page()"
+            [attr.aria-current]="p === page() ? 'page' : null"
+            [disabled]="loading()"
+            (click)="goToPage(p)"
+          >
+            {{ p }}
+          </button>
+        }
+      }
+    </div>
+
     <app-card>
       <table class="docs-table">
         <thead>
@@ -114,26 +133,6 @@
         </tbody>
       </table>
     </app-card>
-
-    <div class="pager">
-      <app-button
-        kind="outline"
-        size="sm"
-        [disabled]="page() === 1 || loading()"
-        (btnClick)="prevPage()"
-      >
-        {{ 'rag.documents.prev' | t }}
-      </app-button>
-      <span class="pager-label">{{ 'rag.documents.page' | t: { page: page() } }}</span>
-      <app-button
-        kind="outline"
-        size="sm"
-        [disabled]="!hasMore() || loading()"
-        (btnClick)="nextPage()"
-      >
-        {{ 'rag.documents.next' | t }}
-      </app-button>
-    </div>
 
     <div class="bottom-note">
       <app-icon name="lock" [size]="16" />

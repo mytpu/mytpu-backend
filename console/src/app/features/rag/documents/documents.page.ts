@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   DestroyRef,
   inject,
   OnInit,
@@ -8,6 +9,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { TPipe } from '../../../core/i18n/t.pipe';
 import { I18n } from '../../../core/i18n/i18n.service';
 import { SessionStore } from '../../../core/session/session.store';
@@ -55,12 +57,21 @@ export class DocumentsPage implements OnInit {
   readonly loading = signal<boolean>(true);
   readonly error = signal<string | null>(null);
   readonly page = signal<number>(1);
-  readonly hasMore = signal<boolean>(false);
+  readonly total = signal<number>(0);
 
   readonly searchQuery = signal<string>('');
   readonly statusFilter = signal<string>('active');
   readonly docToDelete = signal<DocumentRow | null>(null);
-  private cursors: (number | undefined)[] = [undefined];
+
+  readonly pageCount = computed(() => Math.max(1, Math.ceil(this.total() / PAGE)));
+  readonly pageNumbers = computed<(number | null)[]>(() => {
+    const total = this.pageCount();
+    const current = this.page();
+    if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+    if (current <= 3) return [1, 2, 3, 4, null, total];
+    if (current >= total - 2) return [1, null, total - 3, total - 2, total - 1, total];
+    return [1, null, current - 1, current, current + 1, null, total];
+  });
 
   ngOnInit(): void {
     const saved = this.listState.snapshot;
@@ -68,27 +79,26 @@ export class DocumentsPage implements OnInit {
       this.searchQuery.set(saved.searchQuery);
       this.statusFilter.set(saved.statusFilter);
       this.page.set(saved.page);
-      this.cursors = saved.cursors.length ? [...saved.cursors] : [undefined];
+      this.total.set(saved.total);
       this.items.set(saved.items);
-      this.hasMore.set(saved.hasMore);
     }
     this.load(true);
   }
 
   load(showLoading = false): void {
     if (showLoading) this.loading.set(true);
-    this.api
-      .list({
-        q: this.searchQuery(),
-        status: this.statusFilter(),
-        before: this.cursors[this.page() - 1],
-        limit: PAGE + 1,
-      })
+    const filter = {
+      q: this.searchQuery(),
+      status: this.statusFilter(),
+      offset: (this.page() - 1) * PAGE,
+      limit: PAGE,
+    };
+    forkJoin([this.api.list(filter), this.api.count(filter)])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (rows) => {
-          this.hasMore.set(rows.length > PAGE);
-          this.items.set(rows.slice(0, PAGE));
+        next: ([rows, count]) => {
+          this.items.set(rows);
+          this.total.set(count.total);
           this.loading.set(false);
           this.error.set(null);
         },
@@ -103,26 +113,15 @@ export class DocumentsPage implements OnInit {
     this.load(true);
   }
 
-  nextPage(): void {
-    const last = this.items().at(-1);
-    if (!last || !this.hasMore() || this.loading()) return;
-    this.cursors[this.page()] = last.id;
-    this.page.update((n) => n + 1);
-    this.items.set([]);
-    this.load(true);
-  }
-
-  prevPage(): void {
-    if (this.page() <= 1 || this.loading()) return;
-    this.page.update((n) => n - 1);
-    this.items.set([]);
+  goToPage(next: number): void {
+    if (this.loading() || next === this.page() || next < 1 || next > this.pageCount()) return;
+    this.page.set(next);
     this.load(true);
   }
 
   private resetPaging(): void {
     this.page.set(1);
-    this.cursors = [undefined];
-    this.hasMore.set(false);
+    this.total.set(0);
   }
 
   onSearchChange(q: string): void {
@@ -149,9 +148,8 @@ export class DocumentsPage implements OnInit {
       searchQuery: this.searchQuery(),
       statusFilter: this.statusFilter(),
       page: this.page(),
-      cursors: [...this.cursors],
+      total: this.total(),
       items: [...this.items()],
-      hasMore: this.hasMore(),
     });
     this.router.navigate(['/rag/documents', id], { state: { fromDocuments: true } });
   }
@@ -179,7 +177,9 @@ export class DocumentsPage implements OnInit {
       next: () => {
         this.docToDelete.set(null);
         this.items.update((list) => list.filter((x) => x.id !== doc.id));
-        if (this.items().length === 0 && this.page() > 1) this.prevPage();
+        this.total.update((value) => Math.max(0, value - 1));
+        if (this.items().length === 0 && this.page() > 1) this.page.update((n) => n - 1);
+        this.load(true);
       },
       error: () => this.error.set(this.i18n.t('rag.documents.errorDelete')),
     });

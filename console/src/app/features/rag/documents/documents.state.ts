@@ -5,9 +5,8 @@ export interface DocumentsListSnapshot {
   searchQuery: string;
   statusFilter: string;
   page: number;
-  cursors: (number | undefined)[];
+  total: number;
   items: DocumentRow[];
-  hasMore: boolean;
 }
 
 /** Состояние списка документов, чтобы возврат из статьи вёл на ту же страницу и с теми же фильтрами. */
@@ -24,7 +23,6 @@ export class DocumentsListState {
   save(snapshot: DocumentsListSnapshot): void {
     this.current = {
       ...snapshot,
-      cursors: [...snapshot.cursors],
       items: [...snapshot.items],
     };
   }
