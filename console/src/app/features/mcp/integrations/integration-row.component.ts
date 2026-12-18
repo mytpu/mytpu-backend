@@ -31,8 +31,10 @@ import { FieldView, IntegrationStatus } from './integrations.model';
       </div>
       <div class="title-col">
         <span class="integ-title">{{ integration().title }}</span>
-        <span class="integ-sub">{{ getDomain(integration().id) }}</span>
-        @if (outputFields().length) {
+        @if (!hideDomain()) {
+          <span class="integ-sub">{{ getDomain(integration().id) }}</span>
+        }
+        @if (!hideFields() && outputFields().length) {
           <div class="fields-row">
             <span class="fields-label">{{ 'mcp.integrations.fieldsLabel' | t }}</span>
             @for (field of outputFields(); track field.name) {
@@ -203,6 +205,8 @@ export class IntegrationRowComponent {
   readonly hasTools = input<boolean>(true);
   readonly busy = input<boolean>(false);
   readonly outputFields = input<FieldView[]>([]);
+  readonly hideFields = input<boolean>(false);
+  readonly hideDomain = input<boolean>(false);
 
   readonly toggleExpand = output<void>();
   readonly toggle = output<boolean>();
