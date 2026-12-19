@@ -93,7 +93,7 @@ public class ChatService {
             Answered answered = answer(turn);
             return response(turn, answered);
         } catch (ChatException e) {
-            if ("conversation_not_found".equals(e.code())) {
+            if (e.status().is4xxClientError()) {
                 throw e;
             }
             throw errors.exception(e);
@@ -112,7 +112,7 @@ public class ChatService {
             return new AnswerTrace(response(turn, answered), turn.route(), answered.outcome(), answered.calls(),
                     answered.usage());
         } catch (ChatException e) {
-            if ("conversation_not_found".equals(e.code())) {
+            if (e.status().is4xxClientError()) {
                 throw e;
             }
             throw errors.exception(e);

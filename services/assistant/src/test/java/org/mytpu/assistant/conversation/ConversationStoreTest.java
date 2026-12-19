@@ -112,7 +112,10 @@ class ConversationStoreTest {
 
         assertEquals(validUuid, store.resolveConversationId(validUuid));
         assertNotNull(store.resolveConversationId(null));
-        assertNotEquals("invalid-uuid", store.resolveConversationId("invalid-uuid"));
+        ChatException invalid = assertThrows(ChatException.class,
+                () -> store.resolveConversationId("invalid-uuid"));
+        assertEquals(HttpStatus.BAD_REQUEST, invalid.status());
+        assertEquals("invalid_conversation_id", invalid.code());
     }
 
     @Test

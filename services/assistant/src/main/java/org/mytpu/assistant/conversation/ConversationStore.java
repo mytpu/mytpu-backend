@@ -48,16 +48,17 @@ public class ConversationStore {
 
     /**
      * Возвращает переданный клиентом conversationId, если он корректен, либо генерирует новый UUID.
+     * Невалидный непустой идентификатор — ошибка запроса, а не «диалог не найден».
      */
     public String resolveConversationId(String candidate) {
-        if (candidate != null && !candidate.isBlank()) {
-            try {
-                return UUID.fromString(candidate.trim()).toString();
-            } catch (IllegalArgumentException ignored) {
-                // Невалидный UUID клиента -> создаём надёжный новый
-            }
+        if (candidate == null || candidate.isBlank()) {
+            return UUID.randomUUID().toString();
         }
-        return UUID.randomUUID().toString();
+        try {
+            return UUID.fromString(candidate.trim()).toString();
+        } catch (IllegalArgumentException invalid) {
+            throw new ChatException(HttpStatus.BAD_REQUEST, "invalid_conversation_id");
+        }
     }
 
     public ConversationState get(String conversationId) {
