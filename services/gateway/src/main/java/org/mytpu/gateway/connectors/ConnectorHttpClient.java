@@ -43,7 +43,7 @@ public class ConnectorHttpClient {
     public static final Duration MAX_TIMEOUT = Duration.ofSeconds(10);
     private static final Timeout CONNECT_TIMEOUT = Timeout.ofSeconds(3);
     /** Общий срок вызова: таймер отменяет запрос, если ответ тянется дольше срока. */
-    private static final ScheduledExecutorService DEADLINES = Executors.newSingleThreadScheduledExecutor(r -> {
+    private final ScheduledExecutorService deadlines = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "connector-deadlines");
         t.setDaemon(true);
         return t;
@@ -100,14 +100,15 @@ public class ConnectorHttpClient {
 
     /** Страница HTML (для консоли rag): те же адреса и запреты, тип — {@code text/html}, не больше {@code maxBytes}. */
     public byte[] getHtml(URI uri, Duration timeout, int maxBytes) {
+        Duration limit = boundedTimeout(timeout);
         if (!SsrfGuard.requestAllowed(uri)) {
             throw new CallFailed("blocked_address");
         }
         HttpGet get = new HttpGet(uri);
-        get.setConfig(RequestConfig.custom().setResponseTimeout(Timeout.of(timeout)).setConnectionRequestTimeout(Timeout.ofSeconds(1))
+        get.setConfig(RequestConfig.custom().setResponseTimeout(Timeout.of(limit)).setConnectionRequestTimeout(Timeout.ofSeconds(1))
                 .setRedirectsEnabled(false).build());
         get.setHeader("Accept", "text/html");
-        ScheduledFuture<?> deadline = DEADLINES.schedule(get::cancel, timeout.toMillis() + CONNECT_TIMEOUT.toMilliseconds(),
+        ScheduledFuture<?> deadline = deadlines.schedule(get::cancel, limit.toMillis() + CONNECT_TIMEOUT.toMilliseconds(),
                 TimeUnit.MILLISECONDS);
         try {
             return client.execute(get, response -> {
@@ -137,9 +138,9 @@ public class ConnectorHttpClient {
         } catch (UnknownHostException e) {
             throw new CallFailed("blocked_address");
         } catch (SocketTimeoutException e) {
-            throw new CallFailed("timeout", timeout.toMillis());
+            throw new CallFailed("timeout", limit.toMillis());
         } catch (IOException e) {
-            throw get.isCancelled() ? new CallFailed("timeout", timeout.toMillis()) : new CallFailed("unreachable");
+            throw get.isCancelled() ? new CallFailed("timeout", limit.toMillis()) : new CallFailed("unreachable");
         } finally {
             deadline.cancel(false);
         }
@@ -154,10 +155,10 @@ public class ConnectorHttpClient {
     }
 
     private Fetched execute(HttpUriRequestBase request, Duration timeout) {
+        Duration limit = boundedTimeout(timeout);
         if (!SsrfGuard.requestAllowed(safeUri(request))) {
             throw new CallFailed("blocked_address");
         }
-        Duration limit = timeout == null || timeout.compareTo(MAX_TIMEOUT) > 0 ? MAX_TIMEOUT : timeout;
         request.setConfig(RequestConfig.custom()
                 .setResponseTimeout(Timeout.of(limit))
                 .setConnectionRequestTimeout(Timeout.ofSeconds(1))
@@ -165,7 +166,7 @@ public class ConnectorHttpClient {
                 .build());
         request.setHeader("Accept", "application/json");
         // Таймаут ответа ограничивает паузу между байтами; общий срок вызова держит таймер (сервер «по байту» не задержит)
-        ScheduledFuture<?> deadline = DEADLINES.schedule(request::cancel, limit.toMillis() + CONNECT_TIMEOUT.toMilliseconds(),
+        ScheduledFuture<?> deadline = deadlines.schedule(request::cancel, limit.toMillis() + CONNECT_TIMEOUT.toMilliseconds(),
                 TimeUnit.MILLISECONDS);
         try {
             return client.execute(request, this::read);
@@ -217,9 +218,23 @@ public class ConnectorHttpClient {
         }
     }
 
+    static Duration boundedTimeout(Duration timeout) {
+        if (timeout == null) {
+            return MAX_TIMEOUT;
+        }
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw new CallFailed("timeout", 0);
+        }
+        return timeout.compareTo(MAX_TIMEOUT) > 0 ? MAX_TIMEOUT : timeout;
+    }
+
     @PreDestroy
     void close() throws IOException {
-        client.close();
+        try {
+            client.close();
+        } finally {
+            deadlines.shutdownNow();
+        }
     }
 
 }

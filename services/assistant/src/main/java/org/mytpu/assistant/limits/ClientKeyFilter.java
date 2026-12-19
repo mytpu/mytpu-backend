@@ -5,6 +5,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -27,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class ClientKeyFilter extends OncePerRequestFilter {
     private static final UrlPathHelper PATHS = new UrlPathHelper();
     private static final Set<String> SESSION_CHAT_PATHS = Set.of("/api/ai/chat", "/api/ai/chat/stream");
+    private static final Pattern SESSION_TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final byte[] expected;
     private final String sessionOrigin;
@@ -93,13 +95,15 @@ public class ClientKeyFilter extends OncePerRequestFilter {
         }
         String authorization = request.getHeader("Authorization");
         if (authorization != null) {
-            return authorization.startsWith("Bearer ");
+            return authorization.startsWith("Bearer ")
+                    && SESSION_TOKEN.matcher(authorization.substring(7)).matches();
         }
         if (!sessionOrigin.equals(request.getHeader("Origin")) || request.getCookies() == null) {
             return false;
         }
         for (Cookie cookie : request.getCookies()) {
-            if ("__Host-mytpu_session".equals(cookie.getName())) {
+            if ("__Host-mytpu_session".equals(cookie.getName())
+                    && SESSION_TOKEN.matcher(cookie.getValue()).matches()) {
                 return true;
             }
         }

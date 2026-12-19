@@ -40,6 +40,8 @@ COPY --from=build /app /app
 ENV MALLOC_ARENA_MAX=2
 ENV JAVA_TOOL_OPTIONS="${JVM_FLAGS}"
 COPY --chmod=0755 deploy/docker/entrypoint.sh /app/entrypoint.sh
+COPY --chmod=0755 deploy/docker/healthcheck.sh /app/healthcheck.sh
 USER 10001
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD ["/app/healthcheck.sh"]
 ENTRYPOINT ["/app/entrypoint.sh"]
