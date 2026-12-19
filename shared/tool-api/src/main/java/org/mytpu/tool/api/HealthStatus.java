@@ -1,7 +1,7 @@
 package org.mytpu.tool.api;
 
 /** Состояние интеграции для каталога и консоли. */
-public record HealthStatus(State state, String detail) {
+public record HealthStatus(State status, String message) {
 
     public enum State {
         UP,
@@ -15,11 +15,15 @@ public record HealthStatus(State state, String detail) {
         return new HealthStatus(State.UP, null);
     }
 
-    public static HealthStatus notConfigured(String detail) {
-        return new HealthStatus(State.NOT_CONFIGURED, detail);
+    public static HealthStatus degraded(String message) {
+        return new HealthStatus(State.DEGRADED, message);
     }
 
-    public static HealthStatus down(String detail) {
-        return new HealthStatus(State.DOWN, detail);
+    public static HealthStatus notConfigured(String message) {
+        return new HealthStatus(State.NOT_CONFIGURED, message);
+    }
+
+    public static HealthStatus down(String message) {
+        return new HealthStatus(State.DOWN, message);
     }
 }

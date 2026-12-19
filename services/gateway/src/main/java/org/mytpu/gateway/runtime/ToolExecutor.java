@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import jakarta.annotation.PreDestroy;
+import org.mytpu.gateway.catalog.IntegrationHealth;
 import org.mytpu.gateway.runtime.check.CallState;
 import org.mytpu.gateway.runtime.check.ToolCheck;
 import org.mytpu.gateway.runtime.personal.PersonalDisclosure;
@@ -47,11 +48,12 @@ public class ToolExecutor {
     private final JsonMapper json;
     private final ArgsHasher argsHasher;
     private final ResponseFields fields;
+    private final IntegrationHealth health;
     private final ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor();
 
     public ToolExecutor(ToolRegistry registry, List<ToolCheck> checks, ClientRateLimit clientLimit, ToolLimits settings,
                         ToolCache cache, AuditLog audit, PersonalDisclosure disclosure, Messages messages, JsonMapper json,
-                        ArgsHasher argsHasher, ResponseFields fields) {
+                        ArgsHasher argsHasher, ResponseFields fields, IntegrationHealth health) {
         this.registry = registry;
         this.checks = List.copyOf(checks);
         this.clientLimit = clientLimit;
@@ -63,6 +65,7 @@ public class ToolExecutor {
         this.json = json;
         this.argsHasher = argsHasher;
         this.fields = fields;
+        this.health = health;
     }
 
     /** Что вызывающий видит в {@code tools/list}: инструменты, которые не скрывает ни одна проверка. */
@@ -106,6 +109,7 @@ public class ToolExecutor {
         }
 
         ToolResult<?> result = invoke(state, RequestContextHolder.getRequestAttributes());
+        health.record(state.tool().integration().id(), result);
         if (result instanceof ToolResult.Ok<?> || result instanceof ToolResult.NeedsChoice<?>) {
             cache.put(cacheKey, result, disclosure.cacheTtl(descriptor, settings.cacheTtl(descriptor)));
         }

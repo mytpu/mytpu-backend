@@ -3,6 +3,7 @@ import { TPipe } from '../../../core/i18n/t.pipe';
 import { BadgeComponent, BadgeKind } from '../../../ui/badge/badge.component';
 import { CardComponent } from '../../../ui/card/card.component';
 import { IntegrationView } from './integrations.model';
+import { integrationBadge } from './integration-status';
 
 /** Сводка выбранной интеграции: состояние, разрешения и поля ответа. */
 @Component({
@@ -163,15 +164,11 @@ export class IntegrationCardComponent {
   readonly view = input.required<IntegrationView>();
 
   readonly statusKind = computed<BadgeKind>(() => {
-    const integration = this.view().integration;
-    if (integration.missingSecrets.length) return 'warn';
-    return integration.enabled ? 'ok' : 'neutral';
+    return integrationBadge(this.view().integration).kind;
   });
 
   readonly statusKey = computed(() => {
-    const integration = this.view().integration;
-    if (integration.missingSecrets.length) return 'mcp.integrations.serviceStatusNeedsKey';
-    return integration.enabled ? 'mcp.integrations.serviceStatusWorking' : 'mcp.integrations.serviceStatusDisabled';
+    return integrationBadge(this.view().integration).key;
   });
 
   sensitivityKey(sensitivity: string): string {

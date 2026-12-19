@@ -31,13 +31,15 @@ public class IntegrationCatalog {
     private final Environment environment;
     private final IntegrationState state;
     private final ApplicationEventPublisher events;
+    private final IntegrationHealth health;
 
     public IntegrationCatalog(ObjectProvider<Integration> integrations, Environment environment,
-                              IntegrationState state, ApplicationEventPublisher events) {
+                              IntegrationState state, ApplicationEventPublisher events, IntegrationHealth health) {
         this.integrations = integrations.orderedStream().toList();
         this.environment = environment;
         this.state = state;
         this.events = events;
+        this.health = health;
         validate();
         this.integrations.forEach(i -> log.info("Интеграция {} ({}): инструменты {}, {}", i.id(), i.title(),
                 toolNames(i), configured(i) ? "настроена" : "не хватает секретов " + missingSecrets(i)));
@@ -72,7 +74,7 @@ public class IntegrationCatalog {
     public List<IntegrationStatus> status() {
         return integrations.stream().map(i -> new IntegrationStatus(
                 i.id(), i.title(), i.scopes(), state.enabled(i.id()),
-                configured(i) ? safeHealth(i) : HealthStatus.notConfigured("не хватает секретов"),
+                configured(i) ? health.combine(i.id(), safeHealth(i)) : HealthStatus.notConfigured("не хватает секретов"),
                 missingSecrets(i), toolNames(i))).toList();
     }
 

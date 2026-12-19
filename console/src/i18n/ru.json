@@ -456,6 +456,8 @@
       "searchPlaceholder": "Инструмент",
       "catalogLabel": "Каталог",
       "serviceStatusWorking": "работает",
+      "serviceStatusDegraded": "сбои",
+      "serviceStatusDown": "не работает",
       "serviceStatusDisabled": "выключена",
       "serviceStatusNeedsKey": "нужен ключ ИТ-службы",
       "customLimits": "свои лимиты",

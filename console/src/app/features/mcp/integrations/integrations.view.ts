@@ -54,11 +54,22 @@ function aggregateIntegration(items: IntegrationView[]): IntegrationStatus {
   const statuses = items.map((item) => item.integration);
   return {
     ...head.integration,
+    health: worstHealth(statuses),
     scopes: uniqueBy(statuses.flatMap((status) => status.scopes), (scope) => scope.name),
     enabled: statuses.every((status) => status.enabled),
     missingSecrets: uniqueBy(statuses.flatMap((status) => status.missingSecrets), (secret) => secret),
     tools: uniqueBy(statuses.flatMap((status) => status.tools), (tool) => tool),
   };
+}
+
+const HEALTH_RANK: Record<string, number> = { UP: 0, NOT_CONFIGURED: 1, DEGRADED: 2, DOWN: 3 };
+
+function worstHealth(statuses: IntegrationStatus[]): IntegrationStatus['health'] {
+  return statuses.reduce(
+    (worst, item) =>
+      (HEALTH_RANK[item.health.status] ?? 0) > (HEALTH_RANK[worst.status] ?? 0) ? item.health : worst,
+    statuses[0]?.health ?? { status: 'UP' },
+  );
 }
 
 function uniqueFields(fields: FieldView[]): FieldView[] {
