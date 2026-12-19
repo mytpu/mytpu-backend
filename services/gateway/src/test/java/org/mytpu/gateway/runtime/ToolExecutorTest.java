@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mytpu.gateway.catalog.IntegrationHealth;
 import org.mytpu.gateway.runtime.personal.PersonalDisclosure;
 import org.mytpu.tool.api.CallContext;
 import org.mytpu.tool.api.Channel;
@@ -112,7 +113,7 @@ class ToolExecutorTest {
         ResponseFields fields = mock(ResponseFields.class);
         when(fields.strip(any(), any())).thenAnswer(call -> call.getArgument(0));
         return new ToolExecutor(registry, List.of(), clientLimit, limits, cache, audit, disclosure, messages,
-                JsonMapper.builder().build(), hasher, fields);
+                JsonMapper.builder().build(), hasher, fields, mock(IntegrationHealth.class));
     }
 
     private static CallRequest call(String name) {

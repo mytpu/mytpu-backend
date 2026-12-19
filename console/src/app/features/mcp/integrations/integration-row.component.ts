@@ -1,11 +1,12 @@
 import { Component, inject, input, output } from '@angular/core';
 import { I18n } from '../../../core/i18n/i18n.service';
 import { TPipe } from '../../../core/i18n/t.pipe';
-import { BadgeComponent } from '../../../ui/badge/badge.component';
+import { BadgeComponent, BadgeKind } from '../../../ui/badge/badge.component';
 import { IconComponent, IconName } from '../../../ui/icon/icon.component';
 import { serviceAppearance, serviceToneClass } from '../../../ui/service-appearance';
 import { ToggleComponent } from '../../../ui/toggle/toggle.component';
 import { FieldView, IntegrationStatus } from './integrations.model';
+import { integrationBadge } from './integration-status';
 
 @Component({
   selector: 'app-integration-row',
@@ -47,12 +48,8 @@ import { FieldView, IntegrationStatus } from './integrations.model';
       <div class="chips-col">
         @if (busy()) {
           <app-badge kind="info">{{ busyLabel() | t }}</app-badge>
-        } @else if (integration().missingSecrets.length) {
-          <app-badge kind="warn">{{ 'mcp.integrations.serviceStatusNeedsKey' | t }}</app-badge>
-        } @else if (integration().enabled) {
-          <app-badge kind="ok">{{ 'mcp.integrations.serviceStatusWorking' | t }}</app-badge>
         } @else {
-          <app-badge kind="neutral">{{ 'mcp.integrations.serviceStatusDisabled' | t }}</app-badge>
+          <app-badge [kind]="statusKind()">{{ statusKey() | t }}</app-badge>
         }
       </div>
       <div class="toggle-wrap" (click)="$event.stopPropagation()">
@@ -210,6 +207,14 @@ export class IntegrationRowComponent {
 
   busyLabel(): string {
     return this.integration().enabled ? 'mcp.integrations.disabling' : 'mcp.integrations.enabling';
+  }
+
+  statusKind(): BadgeKind {
+    return integrationBadge(this.integration()).kind;
+  }
+
+  statusKey(): string {
+    return integrationBadge(this.integration()).key;
   }
 
   sensitivityKey(sensitivity: string): string {

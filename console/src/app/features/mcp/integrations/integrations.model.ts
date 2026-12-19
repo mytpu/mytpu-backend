@@ -37,7 +37,7 @@ export interface IntegrationStatus {
   title: string;
   scopes: ScopeInfo[];
   enabled: boolean;
-  health: { status: string };
+  health: { status: string; message?: string };
   missingSecrets: string[];
   tools: string[];
 }
