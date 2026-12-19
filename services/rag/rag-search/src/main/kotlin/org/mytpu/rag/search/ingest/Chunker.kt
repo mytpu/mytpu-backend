@@ -47,7 +47,10 @@ class Chunker(
     private fun splitByWords(text: String): List<String> {
         val result = mutableListOf<String>()
         val current = StringBuilder()
-        for (word in text.split(' ')) {
+        val words = text.split(' ').flatMap { word ->
+            if (countTokens(word) > settings.targetTokens) splitLongToken(word) else listOf(word)
+        }
+        for (word in words) {
             val candidate = if (current.isEmpty()) word else "$current $word"
             if (current.isNotEmpty() && countTokens(candidate) > settings.targetTokens) {
                 result += current.toString()
@@ -59,6 +62,35 @@ class Chunker(
             }
         }
         if (current.isNotEmpty()) result += current.toString()
+        return result
+    }
+
+    /** Слово без пробелов длиннее лимита режется по символам, чтобы ONNX не получил слишком длинный вход. */
+    private fun splitLongToken(token: String): List<String> {
+        if (countTokens(token) <= settings.targetTokens) return listOf(token)
+        val result = mutableListOf<String>()
+        var start = 0
+        while (start < token.length) {
+            var low = start + 1
+            var high = token.length
+            var best = low
+            while (low <= high) {
+                val mid = (low + high) ushr 1
+                if (countTokens(token.substring(start, mid)) <= settings.targetTokens) {
+                    best = mid
+                    low = mid + 1
+                } else {
+                    high = mid - 1
+                }
+            }
+            if (best < token.length && best > start + 1 &&
+                token[best - 1].isHighSurrogate() && token[best].isLowSurrogate()) {
+                best--
+            }
+            if (best <= start) best = start + 1
+            result += token.substring(start, best)
+            start = best
+        }
         return result
     }
 

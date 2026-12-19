@@ -66,10 +66,12 @@ class AcademicLiveController {
                 || caller.hasChatServiceRole() || caller.hasConsoleRole()
                 || !caller.scopes().contains(AcademicMockIntegration.SCOPE)
                 || caller.deniedTools().contains(AcademicMcpTool.NAME)
-                || caller.deniedFields().containsKey(AcademicMcpTool.NAME)
-                || control.mode() == GatewayControl.Mode.INTERNAL_ONLY || !control.toolEnabled(AcademicMcpTool.NAME)
-                || !catalog.active(integration)) {
+                || caller.deniedFields().containsKey(AcademicMcpTool.NAME)) {
             throw new AcademicSession.Failure(HttpStatus.FORBIDDEN, "academic_access_denied");
+        }
+        if (control.mode() == GatewayControl.Mode.INTERNAL_ONLY || !control.toolEnabled(AcademicMcpTool.NAME)
+                || !catalog.active(integration)) {
+            throw new AcademicSession.Failure(HttpStatus.SERVICE_UNAVAILABLE, "academic_unavailable");
         }
     }
 }
