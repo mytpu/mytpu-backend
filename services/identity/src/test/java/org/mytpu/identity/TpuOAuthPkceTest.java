@@ -152,7 +152,7 @@ class TpuOAuthPkceTest {
     }
 
     @Test
-    void refreshKeepsItsDocumentedContractAndNeedsNoVerifier() {
+    void refreshUsesPostFormAndNeedsNoVerifier() {
         var response = provider.refresh(new OAuthProvider.Tokens("expired", REFRESH, Instant.EPOCH));
         assertThat(response.access()).isEqualTo(ACCESS);
         assertThat(tokenRequests.get()).isEqualTo(1);
@@ -188,7 +188,9 @@ class TpuOAuthPkceTest {
         var form = parameters(post ? new String(request.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)
                 : request.getRequestURI().getRawQuery());
         boolean credentials = CLIENT.equals(form.get("client_id")) && CLIENT_SECRET.equals(form.get("client_secret"));
-        boolean refresh = "GET".equals(request.getRequestMethod()) && "refresh_token".equals(form.get("grant_type"))
+        boolean refresh = post && request.getRequestURI().getRawQuery() == null
+                && "application/x-www-form-urlencoded".equals(request.getRequestHeaders().getFirst("Content-Type"))
+                && "refresh_token".equals(form.get("grant_type"))
                 && REFRESH.equals(form.get("refresh_token")) && form.size() == 4;
         boolean exchangeRequest = post && request.getRequestURI().getRawQuery() == null
                 && "application/x-www-form-urlencoded".equals(request.getRequestHeaders().getFirst("Content-Type"));

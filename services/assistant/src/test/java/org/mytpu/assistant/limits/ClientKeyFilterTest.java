@@ -41,6 +41,10 @@ class ClientKeyFilterTest {
         mobile.addHeader("Authorization", "Bearer " + "b".repeat(43));
         assertThat(passes(filter, mobile)).isTrue();
 
+        var malformed = new MockHttpServletRequest("POST", "/api/ai/chat");
+        malformed.addHeader("Authorization", "Bearer not-a-session");
+        assertThat(passes(filter, malformed)).isFalse();
+
         var otherRoute = new MockHttpServletRequest("POST", "/api/ai/schedule/search");
         otherRoute.addHeader("Authorization", mobile.getHeader("Authorization"));
         assertThat(passes(filter, otherRoute)).isFalse();

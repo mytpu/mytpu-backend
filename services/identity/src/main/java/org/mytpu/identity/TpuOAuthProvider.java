@@ -70,10 +70,8 @@ class TpuOAuthProvider implements OAuthProvider {
 
     @Override
     public Tokens refresh(Tokens tokens) {
-        URI uri = uri("/access_token?client_id={id}&client_secret={secret}"
-                        + "&grant_type=refresh_token&refresh_token={refresh}",
-                settings.clientId(), settings.clientSecret(), tokens.refresh());
-        return tokens(send(request(uri).GET().build()));
+        return tokens(postTokenForm(Map.of("client_id", settings.clientId(), "client_secret", settings.clientSecret(),
+                "grant_type", "refresh_token", "refresh_token", tokens.refresh())));
     }
 
     @Override

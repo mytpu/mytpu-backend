@@ -18,8 +18,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(outgoing).pipe(
     catchError((err) => {
-      if (err instanceof HttpErrorResponse && err.status === 401) {
-        sessionStore.logout();
+      if (err instanceof HttpErrorResponse && err.status === 401 && req.url.split('?')[0] !== '/admin/api/me') {
+        sessionStore.checkSession();
       }
       return throwError(() => err);
     }),
