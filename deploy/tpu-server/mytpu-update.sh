@@ -84,6 +84,8 @@ compose_auth_configured() {
 compose_up() {
     local services=(postgres rag gateway assistant)
     if deploy_enabled DEPLOY_IDENTITY; then
+        [ -n "$(deploy_value IDENTITY_IMAGE)" ] \
+            || die "DEPLOY_IDENTITY включён, но IDENTITY_IMAGE не задан: обновите комплект релиза"
         services+=(identity)
     elif [ -n "$(deploy_value IDENTITY_IMAGE)" ]; then
         compose --profile identity stop identity || return 1
@@ -96,6 +98,10 @@ write_compose_env() { # write_compose_env <каталог релиза>
     local rel="$1" tmp="$COMPOSE_ENV.tmp"
     local tls=false identity=false gateway_url=http://gateway-core:8080 identity_url="" trust_options=""
     local ca_dir="$DATA_DIR/gateway-ca" web_root="${MYTPU_WEB_ROOT:-$DATA_DIR/web}" chat_origin=""
+    if [ "${2:-}" != legacy ] && [ "${MYTPU_IDENTITY_ENABLED:-false}" = true ] \
+        && [ -z "${IMG_IDENTITY:-}" ]; then
+        die "MYTPU_IDENTITY_ENABLED=true, но в релизе нет образа identity (IDENTITY_IMAGE): обновите комплект релиза"
+    fi
     if [ -n "${IMG_IDENTITY:-}" ] && [ "${2:-}" != legacy ]; then
         tls="${MYTPU_GATEWAY_TLS_ENABLED:-false}"
         identity="${MYTPU_IDENTITY_ENABLED:-false}"

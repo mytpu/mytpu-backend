@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -113,13 +114,17 @@ class AuthFlowTest {
     }
 
     @Test
-    void rejectsOversizedAndUnknownLengthMobileBodyBeforeParsing() throws Exception {
+    void acceptsChunkedMobileBodyAndRejectsOversizedBody() throws Exception {
         String path = AUTH + "/mobile/exchange";
         var headers = Map.of("Content-Type", "application/json");
         assertThat(post(path, headers, "x".repeat(1025)).statusCode()).isEqualTo(413);
         var streamed = request(path, headers).POST(HttpRequest.BodyPublishers.ofInputStream(
-                () -> new ByteArrayInputStream(new byte[10]))).build();
-        assertThat(http.send(streamed, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(411);
+                () -> new ByteArrayInputStream("{\"code\":\"x\",\"verifier\":\"y\"}"
+                        .getBytes(StandardCharsets.UTF_8)))).build();
+        assertThat(http.send(streamed, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+        var oversized = request(path, headers).POST(HttpRequest.BodyPublishers.ofInputStream(
+                () -> new ByteArrayInputStream(new byte[1025]))).build();
+        assertThat(http.send(oversized, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(413);
     }
 
     private String approve(HttpResponse<String> start, boolean cancel) throws Exception {

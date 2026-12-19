@@ -12,6 +12,12 @@ x-spring-hardening: &spring-hardening
   security_opt: ["no-new-privileges:true"]
   pids_limit: 256
   restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "/app/healthcheck.sh"]
+    interval: 30s
+    timeout: 5s
+    start_period: 40s
+    retries: 3
   # Образы только из релиза: compose не тянет :latest и не подменяет версию сам (тянет mytpu-update.sh по digest)
   pull_policy: never
 
@@ -183,6 +189,8 @@ services:
   identity:
     <<: *spring-hardening
     profiles: [identity]
+    # Без IDENTITY_IMAGE профиль не запускается: mytpu-update.sh отклоняет такой релиз.
+    # scratch — только безопасная заглушка для отключённого профиля, чтобы не требовать переменную всегда.
     image: ${IDENTITY_IMAGE:-scratch}
     environment:
       SPRING_CONFIG_ADDITIONAL_LOCATION: optional:file:/run/academic-identity/

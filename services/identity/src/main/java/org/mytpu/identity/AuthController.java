@@ -27,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 class AuthController {
     private static final String BROWSER = "__Host-mytpu_login";
     static final String SESSION = "__Host-mytpu_session";
+    private static final int MAX_MOBILE_EXCHANGE = 1024;
 
     private final IdentitySettings settings;
     private final OAuthProvider provider;
@@ -94,13 +95,23 @@ class AuthController {
     @PostMapping(value = "/mobile/exchange", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<MobileSession> exchange(HttpServletRequest request) {
         long length = request.getContentLengthLong();
-        if (length < 0 || length > 1024) {
-            return ResponseEntity.status(length < 0 ? HttpStatus.LENGTH_REQUIRED : HttpStatus.CONTENT_TOO_LARGE).build();
+        if (length > MAX_MOBILE_EXCHANGE) {
+            return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).build();
+        }
+        byte[] body;
+        try {
+            // Chunked-запрос не несёт Content-Length: читаем тело с тем же ограничением, что и у известной длины.
+            body = request.getInputStream().readNBytes(MAX_MOBILE_EXCHANGE + 1);
+        } catch (IOException e) {
+            return ResponseEntity.badRequest().build();
+        }
+        if (body.length > MAX_MOBILE_EXCHANGE) {
+            return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).build();
         }
         MobileExchange data;
         try {
-            data = json.readValue(request.getInputStream(), MobileExchange.class);
-        } catch (IOException | JacksonException e) {
+            data = json.readValue(body, MobileExchange.class);
+        } catch (JacksonException e) {
             return ResponseEntity.badRequest().build();
         }
         if (data == null) {

@@ -156,6 +156,39 @@ render() { # render <networks> <файл> — печатает путь к ко�
     printf '%s\n' "$out.run"
 }
 
+render_identity() { # render_identity <файл> — конфиг с включёнными веб-страницами и identity
+    local out="$1"
+    mkdir -p "$WORK/web/assets"
+    printf '<!doctype html><title>web</title>' > "$WORK/web/index.html"
+    printf 'console.log(1)' > "$WORK/web/assets/app.js"
+    mkdir -p "$WORK/ca"
+    : > "$WORK/ca/ca.pem"
+    {
+        # shellcheck disable=SC1090
+        set -a; . "$ENV_FILE"; set +a
+        printf 'MYTPU_HOST=%s\n' "${MYTPU_HOST:-mytpu.red.tpu.ru}"
+        printf 'MYTPU_TLS=upstream\n'
+        printf 'MYTPU_LISTEN=127.0.0.1:%s\n' "$PORT"
+        printf 'MYTPU_CONSOLE_ROOT=%s\n' "$CONSOLE_DIR"
+        printf 'CONSOLE_ALLOWED_NETWORKS="127.0.0.1/32"\n'
+    } > "$WORK/identity.render.env"
+    bash "$HERE/render-caddyfile.sh" "$WORK/identity.render.env" "$TEMPLATE" \
+        true true "$WORK/ca" "$WORK/web" > "$out"
+    # Caddy под Windows не понимает MSYS-пути /tmp; в CI (Linux) cygpath отсутствует и конфиг не меняется.
+    if command -v cygpath >/dev/null 2>&1; then
+        sed -i "s#${WORK}/ca/ca\\.pem#$(cygpath -m "$WORK/ca")/ca.pem#g; \
+            s#${WORK}/web#$(cygpath -m "$WORK/web")#g" "$out"
+    fi
+    printf '{\n\tadmin off\n}\nimport %s\n' "$(basename "$out")" > "$out.run"
+    if ! "$CADDY" validate --config "$out.run" --adapter caddyfile > "$WORK/validate.log" 2>&1 \
+        || ! grep -q 'Valid configuration' "$WORK/validate.log"; then
+        echo "smoke-routes: caddy validate не принял $out" >&2
+        cat "$WORK/validate.log" >&2
+        return 1
+    fi
+    printf '%s\n' "$out.run"
+}
+
 asset="$(cd "$CONSOLE_DIR" && ls | grep -E -- '-[A-Za-z0-9]{6,}\.js$' | head -1 || true)"
 
 echo "== Маршруты: консоль открыта разрешённой сети"
@@ -165,6 +198,9 @@ B="http://127.0.0.1:$PORT"
 
 expect "GET /console/ — 200" "200" "$(status "$B/console/")"
 expect_contains "GET /console/ — base href" '<base href="/console/' "$(body "$B/console/")"
+expect_contains "GET /console/ — CSP" "default-src 'self'" "$(header "$B/console/" Content-Security-Policy)"
+expect_contains "GET /console/ — X-Frame-Options" 'DENY' "$(header "$B/console/" X-Frame-Options)"
+expect_contains "GET /console/ — Referrer-Policy" 'strict-origin-when-cross-origin' "$(header "$B/console/" Referrer-Policy)"
 expect "GET /console/keys — вложенная страница 200" "200" "$(status "$B/console/keys")"
 expect_contains "GET /console/keys — отдана SPA" 'app-root' "$(body "$B/console/keys")"
 expect "GET /console — редирект 308" "308" "$(status "$B/console")"
@@ -216,6 +252,17 @@ print(server["listen"][0])
 PY
 )"
 expect "смотрит только на loopback" "127.0.0.1:$PORT" "$listen"
+stop_caddy "$pid"
+
+echo "== Маршруты: веб-страницы и статика с включённым identity"
+identity_run="$(render_identity "$WORK/identity.caddy")" || exit 1
+pid="$(start_caddy "$identity_run")"; PIDS+=("$pid")
+expect "GET / — 200" "200" "$(status "$B/")"
+expect_contains "GET / — CSP" "default-src 'self'" "$(header "$B/" Content-Security-Policy)"
+expect_contains "GET / — X-Frame-Options" 'DENY' "$(header "$B/" X-Frame-Options)"
+expect_contains "GET / — Referrer-Policy" 'strict-origin-when-cross-origin' "$(header "$B/" Referrer-Policy)"
+expect "GET /assets/app.js — 200" "200" "$(status "$B/assets/app.js")"
+expect_contains "GET /assets/app.js — CSP" "script-src 'self'" "$(header "$B/assets/app.js" Content-Security-Policy)"
 stop_caddy "$pid"
 
 echo "== Маршруты: внешняя сеть (10.0.0.0/8) не входит в разрешённые"
