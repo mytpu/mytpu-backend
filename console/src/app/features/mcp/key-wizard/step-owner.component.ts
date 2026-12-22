@@ -14,4 +14,5 @@ export class StepOwnerComponent {
   readonly form = input.required<FormGroup>();
   readonly maxDays = input.required<number>();
   readonly fieldErrors = input.required<Record<string, string>>();
+  readonly isEdit = input<boolean>(false);
 }

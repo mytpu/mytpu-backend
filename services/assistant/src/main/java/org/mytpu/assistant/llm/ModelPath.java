@@ -102,10 +102,11 @@ public class ModelPath {
                 .filter(s -> AnswerVerifier.isTpu(s.url()) && text.contains(s.url()))
                 .distinct()
                 .toList();
+        // hint инструмента — инструкция для модели, в карточку пользователя её не выводим.
         Optional<CardEvent> card = trace.calls().stream()
                 .filter(c -> c.answer().found())
                 .findFirst()
-                .map(c -> new CardEvent(c.tool(), c.answer().summary(), c.answer().data(), c.answer().hint()));
+                .map(c -> new CardEvent(c.tool(), c.answer().summary(), c.answer().data(), null));
         return new DirectResult(text, card, sources);
     }
 }

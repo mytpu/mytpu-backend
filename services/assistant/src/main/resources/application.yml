@@ -25,10 +25,10 @@ spring:
       api-key: ${ml_api_key:${ML_API_KEY:}}
       # Таймаут попытки и один повтор (SDK OpenAI повторяет и 429, и 5xx). Настройки chat.* перекрывают общие —
       # задаём оба уровня; весь путь с моделью и инструментами ограничен mytpu.assistant.model-timeout
-      timeout: ${ML_TIMEOUT:15s}
+      timeout: ${ML_TIMEOUT:45s}
       max-retries: 1
       chat:
-        timeout: ${ML_TIMEOUT:15s}
+        timeout: ${ML_TIMEOUT:45s}
         max-retries: 1
         options:
           model: ${ML_CHAT_MODEL:}
@@ -62,7 +62,9 @@ mytpu:
     gateway-url: ${GATEWAY_URL:http://gateway:8080}
     gateway-key: ${assistant_gateway_key:${ASSISTANT_GATEWAY_KEY:}}
     timeout: 8s
-    model-timeout: 15s
+    model-timeout: ${ML_MODEL_TIMEOUT:${ML_TIMEOUT:45s}}
+    # Отключает режим рассуждений у совместимых с llama.cpp/vLLM моделей (chat_template_kwargs.enable_thinking=false)
+    disable-thinking: ${ML_DISABLE_THINKING:false}
     history:
       enabled: false
       url: ${ASSISTANT_DB_URL:}

@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Вызов модели (ml-server) с подсказкой из ресурсов, последними сообщениями диалога и инструментами шлюза;
- * температура 0,2, весь путь с инструментами — не дольше {@code mytpu.assistant.model-timeout} (15 с).
+ * температура 0,2, весь путь с инструментами — не дольше {@code mytpu.assistant.model-timeout} (по умолчанию 45 с).
  * Цикл «модель → инструмент → модель» ведёт Spring AI (specs/assistant/spec.md, шаг 9).
  */
 @Component
@@ -51,6 +51,7 @@ public class ModelAnswerer {
     private final ToolCatalog tools;
     private final String systemTemplate;
     private final Duration timeout;
+    private final boolean disableThinking;
     private final Clock clock;
     private final ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor();
     /**
@@ -65,6 +66,7 @@ public class ModelAnswerer {
         this.running = new Semaphore(chat.maxConcurrent());
         this.tools = tools;
         this.timeout = properties.modelTimeout();
+        this.disableThinking = Boolean.TRUE.equals(properties.disableThinking());
         this.clock = clock;
         try {
             this.systemTemplate = systemPrompt.getContentAsString(StandardCharsets.UTF_8);
@@ -83,11 +85,15 @@ public class ModelAnswerer {
         try {
             call = calls.submit(() -> {
                 try {
+                    OpenAiChatOptions.Builder options = OpenAiChatOptions.builder().temperature(0.2).maxTokens(600);
+                    if (disableThinking) {
+                        options.extraBody(Map.of("chat_template_kwargs", Map.of("enable_thinking", false)));
+                    }
                     ChatResponse response = chatClient.prompt()
                             .system(system(slots))
                             .messages(history(history))
                             .user(message)
-                            .options(OpenAiChatOptions.builder().temperature(0.2).maxTokens(600))
+                            .options(options)
                             .toolCallbacks(tools.forRoute(route))
                             .toolContext(Map.of(GatewayToolCallback.TRACE, trace))
                             .call()

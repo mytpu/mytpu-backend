@@ -65,7 +65,8 @@ public class TemplateAnswers {
         String message = sources.isEmpty()
                 ? text("chat.template.docs_no_link", excerpt, place)
                 : text("chat.template.docs", excerpt, place, url);
-        CardEvent card = new CardEvent("docs_search", answer.summary(), answer.data(), answer.hint());
+        // hint инструмента — инструкция для модели, в карточку пользователя её не выводим.
+        CardEvent card = new CardEvent("docs_search", answer.summary(), answer.data(), null);
         return new DirectResult(message, Optional.of(card), sources);
     }
 
@@ -81,7 +82,7 @@ public class TemplateAnswers {
             sb.append("\n\n").append(text("chat.direct.more"));
             sources.forEach(s -> sb.append("\n• ").append(s.title()).append(": ").append(s.url()));
         }
-        CardEvent card = new CardEvent(tool, answer.summary(), answer.data(), answer.hint());
+        CardEvent card = new CardEvent(tool, answer.summary(), answer.data(), null);
         return new DirectResult(sb.toString(), Optional.of(card), sources);
     }
 

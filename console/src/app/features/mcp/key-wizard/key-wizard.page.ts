@@ -49,6 +49,7 @@ export class KeyWizardPage implements OnInit {
   readonly form = new FormGroup({
     owner: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     kind: new FormControl<'person' | 'server' | 'demo'>('person', { nonNullable: true }),
+    chatService: new FormControl(false, { nonNullable: true }),
     days: new FormControl(30, { nonNullable: true, validators: [Validators.required, Validators.min(1)] }),
     networks: new FormControl('', { nonNullable: true }),
     ruOnly: new FormControl(true, { nonNullable: true }),
@@ -92,6 +93,7 @@ export class KeyWizardPage implements OnInit {
     this.form.controls.kind.valueChanges.subscribe((k) => {
       if (k === 'demo' && this.form.controls.days.value > 30) this.form.controls.days.setValue(7);
       else if (k === 'server' && this.form.controls.days.value === 30) this.form.controls.days.setValue(90);
+      if (k !== 'server' && this.form.controls.chatService.value) this.form.controls.chatService.setValue(false);
     });
     const editId = this.route.snapshot.queryParamMap.get('edit');
     if (editId) this.editKeyId.set(editId);
@@ -176,6 +178,7 @@ export class KeyWizardPage implements OnInit {
     } else {
       const body: NewKeyBody = {
         owner: v.owner.trim(), kind: v.kind, days: v.days, networks: nets,
+        roles: v.kind === 'server' && v.chatService ? ['chat.service'] : [],
         scopes: this.selectedScopes(), deniedTools: this.deniedTools(),
         deniedFields: this.deniedFields(),
         write: !v.readOnly, geo, geoReason,

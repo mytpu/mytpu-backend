@@ -39,11 +39,14 @@ class DatasetReader(private val mapper: JsonMapper = JsonMapper.builder().build(
             .map { mapper.readTree(it) }
             .map { page ->
                 val title = page.path("title").asString().trim()
+                val url = page.path("url").asString()
+                val rawText = page.path("text").asString()
+                val text = if (url.startsWith(TPU_SITE_PREFIX)) stripDuplicatedPrefixMenu(rawText) else rawText
                 SourceDocument(
-                    url = page.path("url").asString(),
+                    url = url,
                     title = title,
                     updatedAt = Instant.parse(page.path("fetchedAt").asString()),
-                    sections = splitByHeadings(title, page.path("text").asString(), headings(page)),
+                    sections = splitByHeadings(title, text, headings(page)),
                 )
             }
     }
@@ -72,11 +75,38 @@ class DatasetReader(private val mapper: JsonMapper = JsonMapper.builder().build(
         return sections
     }
 
+    /**
+     * На страницах tpu.ru боковое меню часто выгружается в начале текста два и более раза подряд
+     * (одинаковый блок из 3+ строк). Удаляем все повторяющиеся копии префикса до основного текста.
+     */
+    private fun stripDuplicatedPrefixMenu(text: String): String {
+        var lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        while (true) {
+            var blockSize = 0
+            for (k in lines.size / 2 downTo MIN_MENU_BLOCK_LINES) {
+                if (lines.subList(0, k) == lines.subList(k, 2 * k)) {
+                    blockSize = k
+                    break
+                }
+            }
+            if (blockSize == 0) break
+            val block = lines.subList(0, blockSize)
+            var offset = 0
+            while (offset + blockSize <= lines.size && lines.subList(offset, offset + blockSize) == block) {
+                offset += blockSize
+            }
+            lines = lines.subList(offset, lines.size)
+        }
+        return lines.joinToString("\n")
+    }
+
     /** Элементы массива JSON: в Jackson 3 у JsonNode свой map, поэтому обходим по индексам. */
     private fun JsonNode.items(): List<JsonNode> = (0 until size()).map { get(it) }
 
     private companion object {
         const val HELP_FILE = "help-tpu.json"
         const val SITE_FILE = "tpu-site.jsonl"
+        const val TPU_SITE_PREFIX = "https://tpu.ru/"
+        const val MIN_MENU_BLOCK_LINES = 3
     }
 }

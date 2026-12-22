@@ -9,6 +9,7 @@
         [form]="form"
         [maxDays]="maxDays()"
         [fieldErrors]="fieldErrors()"
+        [isEdit]="editKeyId() !== null"
       />
       <div class="step-nav">
         <app-button kind="ghost" (btnClick)="cancel()">
@@ -113,6 +114,12 @@
                 {{ form.controls.ruOnly.value ? ('mcp.keys.geoRuOnly' | t) : ('mcp.keys.geoAny' | t) }}
               </span>
             </div>
+            @if (!editKeyId() && form.controls.chatService.value) {
+              <div class="kv-pair">
+                <span class="kv-label">{{ 'mcp.wizard.summaryRoles' | t }}</span>
+                <span class="kv-val">chat.service</span>
+              </div>
+            }
           </div>
         </app-card>
 

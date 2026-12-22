@@ -128,7 +128,7 @@ class GatewayToolsClientTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer customServer = MockRestServiceServer.bindTo(builder).build();
         org.mytpu.assistant.config.GatewayToolsProperties props =
-                new org.mytpu.assistant.config.GatewayToolsProperties("http://gateway:8080", "secret_key_123", null, null, null);
+                new org.mytpu.assistant.config.GatewayToolsProperties("http://gateway:8080", "secret_key_123", null, null, null, null);
         GatewayToolsClient clientWithAuth = new GatewayToolsClient(GatewayToolsClient.configure(props, builder).build(), json);
 
         customServer.expect(requestTo("http://gateway:8080/chat/tools/rasp_find"))
