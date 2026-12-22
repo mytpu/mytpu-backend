@@ -55,6 +55,19 @@
     }
   </div>
 
+  @if (!isEdit() && form().controls['kind'].value === 'server') {
+    <div class="toggle-row">
+      <div class="toggle-info">
+        <span class="toggle-title">{{ 'mcp.wizard.chatServiceLabel' | t }}</span>
+        <span class="toggle-desc">{{ 'mcp.wizard.chatServiceDesc' | t }}</span>
+      </div>
+      <app-toggle
+        [checked]="form().controls['chatService'].value"
+        (changed)="form().controls['chatService'].setValue($event)"
+      />
+    </div>
+  }
+
   <div class="geo-section">
     <div class="toggle-row">
       <div class="toggle-info">

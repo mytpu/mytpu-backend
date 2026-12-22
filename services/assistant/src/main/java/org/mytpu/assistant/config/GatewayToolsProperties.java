@@ -10,7 +10,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param gatewayUrl адрес шлюза (по умолчанию http://gateway:8080)
  * @param gatewayKey сервисный ключ с ролью chat.service
  * @param timeout    таймаут обращения к инструментам (по умолчанию 8с)
- * @param modelTimeout весь путь с моделью и инструментами (по умолчанию 15 с, дальше — шаблон из данных)
+ * @param modelTimeout    весь путь с моделью и инструментами (по умолчанию 45 с, дальше — шаблон из данных)
+ * @param disableThinking отправлять {@code chat_template_kwargs.enable_thinking=false} (для Qwen/llama.cpp)
  */
 @ConfigurationProperties("mytpu.assistant")
 public record GatewayToolsProperties(
@@ -18,13 +19,15 @@ public record GatewayToolsProperties(
         String gatewayKey,
         Duration timeout,
         Duration modelTimeout,
-        HistoryProperties history
+        HistoryProperties history,
+        Boolean disableThinking
 ) {
     public GatewayToolsProperties {
         gatewayUrl = (gatewayUrl == null || gatewayUrl.isBlank()) ? "http://gateway:8080" : gatewayUrl;
         timeout = timeout == null ? Duration.ofSeconds(8) : timeout;
-        modelTimeout = modelTimeout == null ? Duration.ofSeconds(15) : modelTimeout;
+        modelTimeout = modelTimeout == null ? Duration.ofSeconds(45) : modelTimeout;
         history = history == null ? new HistoryProperties(false, null, null, null, null) : history;
+        disableThinking = Boolean.TRUE.equals(disableThinking);
     }
 
     /**

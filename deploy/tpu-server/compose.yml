@@ -161,6 +161,9 @@ services:
     environment:
       ML_BASE_URL: ${ML_BASE_URL:?ML_BASE_URL — адрес ml-server с /v1 в server.env}
       ML_CHAT_MODEL: ${ML_CHAT_MODEL:-tpu-assistant}
+      ML_TIMEOUT: ${ML_TIMEOUT:-45s}
+      ML_MODEL_TIMEOUT: ${ML_MODEL_TIMEOUT:-${ML_TIMEOUT:-45s}}
+      ML_DISABLE_THINKING: ${ML_DISABLE_THINKING:-false}
       # Инструменты — только через вход шлюза /chat/tools (ключ chat.service), не rag напрямую
       GATEWAY_URL: ${DEPLOY_ASSISTANT_GATEWAY_URL:-http://gateway-core:8080}
       ASSISTANT_DB_URL: jdbc:postgresql://postgres:5432/assistant
