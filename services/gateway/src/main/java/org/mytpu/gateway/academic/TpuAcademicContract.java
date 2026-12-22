@@ -39,6 +39,7 @@ final class TpuAcademicContract {
     private final boolean optionalRoom;
     private final Map<String, Selector> scheduleSelectors;
     private final JsonPointer planIdPointer;
+    private final JsonPointer groupIdPointer;
 
     private record Selector(JsonPointer pointer, List<String> segments) {
         boolean wildcard() {
@@ -69,6 +70,9 @@ final class TpuAcademicContract {
             var configuredPlanId = optionalPointer(profile, "planId");
             this.planIdPointer = configuredPlanId != null
                     ? configuredPlanId : JsonPointer.compile("/data/studies/0/gruppa/plan_id");
+            var configuredGroupId = optionalPointer(profile, "groupId");
+            this.groupIdPointer = configuredGroupId != null
+                    ? configuredGroupId : JsonPointer.compile("/data/studies/0/gruppa/id");
             pointer(scheduleSection, "items");
             this.scheduleSelectors = scheduleSelectors(scheduleSection.path("fields"), schedulePath);
 
@@ -133,6 +137,14 @@ final class TpuAcademicContract {
 
     String planId(JsonNode source) {
         var value = source.at(planIdPointer);
+        if (value.isMissingNode() || value.isNull()) return null;
+        String text = value.isString() || value.isIntegralNumber() ? value.asText() : "";
+        if (text.length() > 128) throw AcademicJsonTransport.unavailable();
+        return text.isBlank() ? null : text;
+    }
+
+    String groupId(JsonNode source) {
+        var value = source.at(groupIdPointer);
         if (value.isMissingNode() || value.isNull()) return null;
         String text = value.isString() || value.isIntegralNumber() ? value.asText() : "";
         if (text.length() > 128) throw AcademicJsonTransport.unavailable();
