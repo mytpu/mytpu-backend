@@ -48,7 +48,9 @@ class AcademicLiveController {
         String error = "internal_error";
         try {
             check(request, caller);
-            var answer = client.read(request, resource, caller.id());
+            Object answer = "discipline".equals(resource)
+                    ? client.readDiscipline(request, caller.id())
+                    : client.read(request, resource, caller.id());
             error = null;
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(answer);
         } catch (AcademicSession.Failure failure) {
