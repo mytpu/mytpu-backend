@@ -102,7 +102,7 @@ if [ "$identity_enabled" = true ]; then
     handle @web_pages {
         root * "$web_root"
         rewrite * /index.html
-        header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://staff.tpu.ru; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://staff.tpu.ru; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
         header Cache-Control "no-cache"
         file_server
     }
@@ -110,7 +110,7 @@ if [ "$identity_enabled" = true ]; then
     @web_files path /assets/* /models/* /draco/* /favicon.svg /.well-known/assetlinks.json
     handle @web_files {
         root * "$web_root"
-        header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://staff.tpu.ru; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://staff.tpu.ru; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
         @web_assets path /assets/*
         header @web_assets Cache-Control "public, max-age=31536000, immutable"
         @web_static path /models/* /draco/* /favicon.svg
@@ -148,7 +148,7 @@ if [ -n "$networks" ]; then
 	handle /console/* {
 		root * "$console_root"
 		uri strip_prefix /console
-		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 		try_files {path} /index.html
 		file_server
 		header ?Cache-Control "private, no-cache"
