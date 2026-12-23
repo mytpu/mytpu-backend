@@ -458,7 +458,7 @@ class TpuAcademicClientTest {
     }
 
     @Test
-    void takesGroupFromRaspEventWhenProfileHasNoScheduleRequest() {
+    void takesStudentGroupTitleFromStudyInfoForFallbackSchedule() {
         var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
                 "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));
         request.addHeader("X-MyTPU-Session", "b".repeat(43));
@@ -470,22 +470,23 @@ class TpuAcademicClientTest {
                 "{\"user_id\":505601}"));
         var studyInfo = URI.create("https://api.tpu.ru/v2/student/info-study?access_token=test-access&apiKey=test-app");
         when(transport.request(eq(studyInfo), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
-                {"data":{"studies":[{"id":203904,"study":{"current":{"semester":3}}}]}}
+                {"data":{"studies":[{"id":203904,"gruppa":{"id":44645,"title":"8К53Т","plan_id":32865},
+                  "study":{"current":{"semester":3}}}]}}
                 """));
         var raspEvent = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app"
                 + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00");
         when(transport.request(eq(raspEvent), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
                 {"event":[{"start":"2026-12-08 10:25:00","end":"2026-12-08 12:00:00",
-                  "disciplina":[{"full_name":"Старая неделя"}],"gruppa":[{"title":"8К31"}]}]}
+                  "disciplina":[{"full_name":"Старая неделя"}],"gruppa":[{"title":"8И52"},{"title":"8К53Т"}]}]}
                 """));
         var from = "2026-12-14 00:00:00";
         var to = "2026-12-20 23:59:59";
         var sig = TpuAcademicClient.signature(
-                Map.of("date_start", from, "date_end", to, "request", "8К31"), "test-signing");
+                Map.of("date_start", from, "date_end", to, "request", "8К53Т"), "test-signing");
         var raspList = URI.create("https://api.tpu.ru/v2/client/rasp/event/list"
                 + "?access_token=test-access&apiKey=test-app"
                 + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00"
-                + "&request=8%D0%9A31&sig=" + sig);
+                + "&request=8%D0%9A53%D0%A2&sig=" + sig);
         when(transport.request(eq(raspList), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
                 {"data":[{"start":"2026-12-15 10:25:00","end":"2026-12-15 12:00:00",
                   "disciplina":[{"full_name":"Новая неделя"}]}]}
