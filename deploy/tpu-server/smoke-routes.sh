@@ -267,6 +267,8 @@ expect_contains "GET / — CSP img-src разрешает фото ТПУ" "img-
 expect_contains "GET / — CSP разрешает blob-worker Draco" "worker-src 'self' blob:;" "$(header "$B/" Content-Security-Policy)"
 expect_contains "GET / — CSP img-src разрешает хост формы Bitrix24" "img-src 'self' data: blob: https://staff.tpu.ru https://crm-office.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
 expect_contains "GET / — CSP script-src разрешает хост формы Bitrix24" "script-src 'self' https://crm-office.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
+expect_contains "GET / — CSP frame-src разрешает iframe формы Bitrix24" "frame-src https://crm-office.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
+expect_contains "GET / — CSP form-action разрешает отправку формы Bitrix24" "form-action 'self' https://crm-office.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
 stop_caddy "$pid"
 
 echo "== Маршруты: внешняя сеть (10.0.0.0/8) не входит в разрешённые"
