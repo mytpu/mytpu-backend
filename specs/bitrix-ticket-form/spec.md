@@ -21,12 +21,15 @@
 - Лоадер `https://crm-office.tpu.ru/upload/crm/form/loader_15_6p7pd6.js` вставляется в DOM один раз
   (guard-флаг), атрибуты `data-b24-form="click/15/6p7pd6"`, `data-skip-moving`; рядом в том же контейнере —
   скрытая служебная кнопка (виджет вешает клик на следующую за скриптом кнопку). Клик откладывается до
-  события `load` лоадера (а не `setTimeout 0`), контейнер не прячется через `hidden` — иначе виджет Bitrix24
-  падает на `IntersectionObserver`; ошибка загрузки показывается пользователю через `onError`.
+  `data-b24-loaded` на скрипте (обработчик вешается после загрузки `app.bundle.js`, событие `load` лоадера
+  приходит раньше); контейнер не прячется через `hidden`; ошибка загрузки показывается через `onError`.
 - Обработчик `b24:form:show` регистрируется до лоадера (флаг на `window`); применяет поля только к форме
   `identification.id === 15`, пустые значения удаляет.
 - CSP веба добавляет `https://crm-office.tpu.ru` в `script-src`, `style-src`, `font-src`, `img-src`,
-  `connect-src`; `frame-src`/`form-action` пока не открывали — добавлять по сообщениям консоли, без `'unsafe-inline'`/`*`.
+  `connect-src`, `frame-src`, `form-action`. В `script-src` также `'unsafe-eval'`: `app.bundle.js` Bitrix24
+  компилирует Vue-шаблоны через `new Function`, и без `'unsafe-eval'` форма не строится —
+  `#b24-<id> .b24-form-wrapper` не находится, `IntersectionObserver.observe(null)` падает
+  (`parameter 1 is not of type 'Element'`). Проверено локальным headless Chrome: с `'unsafe-eval'` форма открывается.
 
 ## Проверка
 - Бэк: `mvn -pl services/identity -am test` — 25/25 (новый тест `readsLoginFromProfileWhenPresent`).
