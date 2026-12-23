@@ -3,15 +3,21 @@ import { Injectable, signal } from '@angular/core';
 export type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'mytpu.console.theme';
+const DARK_MEDIA = '(prefers-color-scheme: dark)';
 
 @Injectable({
   providedIn: 'root',
 })
 export class ThemeService {
-  readonly theme = signal<Theme>(this.getInitialTheme());
+  private readonly savedTheme = this.readSavedTheme();
+  private manualChoice = this.savedTheme !== null;
+  private readonly darkQuery = typeof matchMedia !== 'undefined' ? matchMedia(DARK_MEDIA) : null;
+
+  readonly theme = signal<Theme>(this.savedTheme ?? this.systemTheme());
 
   constructor() {
     this.applyTheme(this.theme());
+    this.darkQuery?.addEventListener('change', this.onSystemThemeChange);
   }
 
   toggleTheme(): void {
@@ -20,6 +26,7 @@ export class ThemeService {
   }
 
   setTheme(theme: Theme): void {
+    this.manualChoice = true;
     this.theme.set(theme);
     this.applyAnimated(theme);
     try {
@@ -30,6 +37,19 @@ export class ThemeService {
       // localStorage may fail in private/sandbox mode
     }
   }
+
+  /** Системная тема меняется на лету, пока пользователь не выбрал свою. */
+  private readonly onSystemThemeChange = (event: MediaQueryListEvent): void => {
+    if (this.manualChoice) {
+      return;
+    }
+    const next: Theme = event.matches ? 'dark' : 'light';
+    if (next === this.theme()) {
+      return;
+    }
+    this.theme.set(next);
+    this.applyAnimated(next);
+  };
 
   /**
    * Смена темы с плавным переходом кадра. Без поддержки View Transitions, при «меньше движения» и в фоновой вкладке
@@ -55,7 +75,11 @@ export class ThemeService {
     }
   }
 
-  private getInitialTheme(): Theme {
+  private systemTheme(): Theme {
+    return this.darkQuery?.matches ? 'dark' : 'light';
+  }
+
+  private readSavedTheme(): Theme | null {
     try {
       if (typeof localStorage !== 'undefined') {
         const stored = localStorage.getItem(STORAGE_KEY);
@@ -66,8 +90,6 @@ export class ThemeService {
     } catch {
       // Ignore localStorage read errors
     }
-
-    // По умолчанию — светлая, а не как в системе (решение владельца 06.11, docs/DECISIONS.md)
-    return 'light';
+    return null;
   }
 }
