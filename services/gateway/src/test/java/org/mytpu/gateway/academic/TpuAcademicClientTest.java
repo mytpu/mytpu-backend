@@ -221,6 +221,31 @@ class TpuAcademicClientTest {
     }
 
     @Test
+    void rejectsForeignWeekFromRaspEventWhenFallbackIsUnavailable() {
+        var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
+                "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));
+        request.addHeader("X-MyTPU-Session", "b".repeat(43));
+        request.addParameter("date", "2026-12-16");
+        request.setQueryString("date=2026-12-16");
+        when(transport.request(eq(IDENTITY), eq("POST"), any(), any(Duration.class))).thenReturn(json.readTree(
+                "{\"ownerId\":\"505601\",\"accessToken\":\"test-access\"}"));
+        when(transport.request(eq(PROFILE), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree(
+                "{\"user_id\":505601,\"lichnost_id\":505601}"));
+        when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
+                "{\"id\":\"505601\",\"applicationId\":\"registered-app\"}"));
+        var rasp = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app"
+                + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00");
+        when(transport.request(eq(rasp), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
+                {"event":[{"start":"2026-12-08 10:25:00","end":"2026-12-08 12:00:00",
+                  "disciplina":[{"full_name":"Старая неделя"}]}]}
+                """));
+
+        assertThatThrownBy(() -> liveClient.read(request, "schedule", "registered-app"))
+                .isInstanceOf(AcademicSession.Failure.class)
+                .hasMessage("academic_unavailable");
+    }
+
+    @Test
     void fillsGradeAndAbsenceKindsFromStudyPlanAndCachesIt() {
         var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
                 "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));

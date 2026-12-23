@@ -56,8 +56,6 @@ data class RagProperties(
         val fuzzyEnabled: Boolean = true,
         /** Порог word_similarity(слово, текст куска) для попадания в нечёткую выдачу (идёт в SET LOCAL pg_trgm). */
         val fuzzyThreshold: Double = 0.45,
-        /** Порог «сильного» нечёткого совпадения для `found` (без опоры на вектор). */
-        val fuzzyFoundThreshold: Double = 0.60,
         /** Сколько нечётких кандидатов берётся до склейки RRF (`pool` для нечёткой ветки). */
         val fuzzyPool: Int = 60,
     )
