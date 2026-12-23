@@ -61,6 +61,7 @@ class HybridDocsSearch(
         val access = arrayOf(filter?.access() ?: "public")
         val vector = DocumentStore.vectorLiteral(embedder.embedQuery(text))
         val tsQuery = QueryText.orTsQuery(text)
+        val words = if (settings.fuzzyEnabled) QueryText.fuzzyWords(text) else emptyList()
 
         val rows = tx.execute {
             jdbc.sql("SET LOCAL hnsw.ef_search = ${settings.efSearch}").update()
@@ -69,6 +70,11 @@ class HybridDocsSearch(
                 .param("vec", vector)
                 .param("tsq", tsQuery ?: "")
                 .param("hasText", tsQuery != null)
+                .param("words", words.toTypedArray())
+                .param("hasWords", words.isNotEmpty())
+                .param("fuzzyThreshold", settings.fuzzyThreshold)
+                .param("fuzzyFoundThreshold", settings.fuzzyFoundThreshold)
+                .param("fuzzyPool", settings.fuzzyPool)
                 .param("pool", settings.pool)
                 .param("k", settings.rrfK)
                 .param("access", access)
@@ -79,6 +85,7 @@ class HybridDocsSearch(
                         sectionId = rs.getString("section_id"),
                         distance = rs.getObject("dist") as Double?,
                         inText = rs.getBoolean("in_txt"),
+                        strongText = rs.getBoolean("strong_txt"),
                         title = rs.getString("title"),
                         url = rs.getString("url"),
                         path = rs.getString("path"),
@@ -91,8 +98,9 @@ class HybridDocsSearch(
         val similarities = rows.mapNotNull { it.distance }.map { 1.0 - it }.sortedDescending()
         val best = similarities.firstOrNull()
         val margin = if (similarities.isEmpty()) 0.0 else best!! - similarities[minOf(MARGIN_RANK, similarities.size - 1)]
-        val found = best != null &&
-            (best >= settings.minSimilarity || (best >= settings.softSimilarity && margin >= settings.minMargin))
+        val found = (best != null &&
+            (best >= settings.minSimilarity || (best >= settings.softSimilarity && margin >= settings.minMargin))) ||
+            rows.any { it.strongText }
         val hits = if (!found) emptyList() else rows.distinctBy { it.sectionId }.take(limit).mapIndexed { i, row ->
             DocHit(i + 1, row.title, row.url, row.path, row.text.take(settings.maxSectionChars), row.updatedAt)
         }
@@ -108,6 +116,7 @@ class HybridDocsSearch(
         val sectionId: String,
         val distance: Double?,
         val inText: Boolean,
+        val strongText: Boolean,
         val title: String,
         val url: String,
         val path: String,
@@ -141,7 +150,8 @@ class HybridDocsSearch(
                 SELECT chunk_id, dist, row_number() OVER (ORDER BY dist) AS r FROM vec
             ),
             txt AS (
-                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tq) DESC) AS r
+                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tq) DESC) AS r,
+                       true AS strong
                 FROM chunks c
                 JOIN sections s ON s.id = c.section_id
                 JOIN documents d ON d.id = s.document_id, q
@@ -149,16 +159,40 @@ class HybridDocsSearch(
                 ORDER BY ts_rank_cd(c.tsv, q.tq) DESC
                 LIMIT :pool
             ),
-            fused AS (
-                SELECT chunk_id, sum(score) AS score, min(dist) AS dist, bool_or(from_txt) AS in_txt
+            -- Нечёткая ветка (pg_trgm): слово запроса сравнивается с lower(text) по триграммам; порог явный,
+            -- чтобы не зависеть от GUC pg_trgm.similarity_threshold. :fuzzyThreshold — порог попадания в выдачу,
+            -- :fuzzyFoundThreshold — «сильное» совпадение для `found` (без опоры на вектор).
+            fuzzy AS (
+                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY sim DESC) AS r, sim AS strong_sim
                 FROM (
-                    SELECT chunk_id, 1.0 / (:k + r) AS score, dist, false AS from_txt FROM vec_ranked
+                    SELECT c.id, max(similarity(lower(c.text), w)) AS sim
+                    FROM chunks c
+                    JOIN sections s ON s.id = c.section_id
+                    JOIN documents d ON d.id = s.document_id
+                    CROSS JOIN unnest(:words::text[]) AS w
+                    WHERE :hasWords AND d.status = 'active' AND d.access = ANY(:access)
+                      AND similarity(lower(c.text), w) >= :fuzzyThreshold
+                    GROUP BY c.id
+                ) c
+                ORDER BY sim DESC
+                LIMIT :fuzzyPool
+            ),
+            txt_all AS (
+                SELECT chunk_id, r, strong AS strong_sim FROM txt
+                UNION ALL
+                SELECT chunk_id, r, (strong_sim >= :fuzzyFoundThreshold) AS strong_sim FROM fuzzy
+            ),
+            fused AS (
+                SELECT chunk_id, sum(score) AS score, min(dist) AS dist,
+                       bool_or(in_txt) AS in_txt, bool_or(strong) AS strong_txt
+                FROM (
+                    SELECT chunk_id, 1.0 / (:k + r) AS score, dist, false AS in_txt, false AS strong FROM vec_ranked
                     UNION ALL
-                    SELECT chunk_id, 1.0 / (:k + r) AS score, NULL::float8 AS dist, true AS from_txt FROM txt
+                    SELECT chunk_id, 1.0 / (:k + r) AS score, NULL::float8 AS dist, true AS in_txt, strong_sim AS strong FROM txt_all
                 ) u
                 GROUP BY chunk_id
             )
-            SELECT c.id AS chunk_id, f.score, s.id AS section_id, f.dist, f.in_txt, d.title, d.url, s.path, s.text AS section_text, d.updated_at
+            SELECT c.id AS chunk_id, f.score, s.id AS section_id, f.dist, f.in_txt, f.strong_txt, d.title, d.url, s.path, s.text AS section_text, d.updated_at
             FROM fused f
             JOIN chunks c ON c.id = f.chunk_id
             JOIN sections s ON s.id = c.section_id

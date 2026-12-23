@@ -18,5 +18,6 @@ create_service_db gateway
 create_service_db rag
 create_service_db assistant
 
-# pgvector ставит только суперпользователь; дальше rag работает с ним под своим пользователем
+# pgvector и pg_trgm (нечёткий полнотекст) ставит только суперпользователь; дальше rag работает с ними под своим пользователем
 psql -v ON_ERROR_STOP=1 -U postgres -d rag -c "CREATE EXTENSION IF NOT EXISTS vector;"
+psql -v ON_ERROR_STOP=1 -U postgres -d rag -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
