@@ -153,19 +153,46 @@ public final class EvalScorer {
         if (answer == null || answer.isBlank()) {
             return false;
         }
-        String text = normalizeAnswer(answer);
+        List<String> actual = tokens(normalizeAnswer(answer));
         for (String fact : question.mustContain()) {
-            String expected = normalizeAnswer(fact);
-            if (!expected.isEmpty() && !text.contains(expected)) {
-                return false;
+            List<String> expected = tokens(normalizeAnswer(fact)).stream()
+                    .filter(token -> !STOP_WORDS.contains(token))
+                    .toList();
+            if (expected.isEmpty()) {
+                continue;
+            }
+            for (String want : expected) {
+                if (actual.stream().noneMatch(got -> answerTokenMatches(want, got))) {
+                    return false;
+                }
             }
         }
         return true;
     }
 
+    /** Факт проверяется по словам: словоформы и пунктуация не должны ронять верный ответ. */
+    private static boolean answerTokenMatches(String expected, String actual) {
+        if (expected.equals(actual)) {
+            return true;
+        }
+        if (expected.chars().allMatch(Character::isDigit) || actual.chars().allMatch(Character::isDigit)) {
+            return false;
+        }
+        int common = 0;
+        int limit = Math.min(expected.length(), actual.length());
+        while (common < limit && expected.charAt(common) == actual.charAt(common)) {
+            common++;
+        }
+        if (expected.length() >= 5 && actual.length() >= 5) {
+            return common >= 5;
+        }
+        return expected.length() >= 3 && actual.length() >= 3 && common >= 3;
+    }
+
     /**
-     * Сравнение значения аргумента: точное совпадение или все значимые слова ожидаемого значения находят слово
-     * фактического (числа — только точно, слова от 5 букв — по общему префиксу: «справка» ≈ «справку»).
+     * Сравнение значения аргумента: числа и номера (группа, аудитория, срок) должны совпасть точно, а из слов
+     * достаточно одного общего корня — модель вправе сформулировать поисковый запрос своими словами.
+     * Так «справка подтверждающая статус студента» ≈ «справка о статусе студента», но «08-31» ≠ «расписание».
      */
     static boolean valueMatches(String expected, String actual) {
         String e = normalizeValue(expected);
@@ -179,11 +206,17 @@ public final class EvalScorer {
             return false;
         }
         for (String want : expectedTokens) {
-            if (actualTokens.stream().noneMatch(got -> tokenMatches(want, got))) {
+            if (isEntity(want) && actualTokens.stream().noneMatch(got -> got.equals(want))) {
                 return false;
             }
         }
-        return true;
+        List<String> words = expectedTokens.stream().filter(token -> !isEntity(token)).toList();
+        return words.isEmpty() || words.stream().anyMatch(want ->
+                actualTokens.stream().anyMatch(got -> tokenMatches(want, got)));
+    }
+
+    private static boolean isEntity(String token) {
+        return token.chars().anyMatch(Character::isDigit);
     }
 
     private static boolean tokenMatches(String expected, String actual) {
@@ -209,8 +242,14 @@ public final class EvalScorer {
         if (value.isBlank()) {
             return List.of();
         }
-        return List.of(value.split("[^\\p{L}\\p{N}]+"));
+        return java.util.Arrays.stream(value.split("[^\\p{L}\\p{N}]+"))
+                .filter(token -> !token.isBlank())
+                .toList();
     }
+
+    private static final Set<String> STOP_WORDS = Set.of(
+            "а", "в", "во", "для", "до", "же", "за", "и", "из", "или", "к", "ко", "ли", "на", "над", "не", "ни",
+            "о", "об", "от", "по", "под", "при", "про", "с", "со", "у", "через", "чем", "что", "это");
 
     private static String normalizeAnswer(String value) {
         if (value == null) {

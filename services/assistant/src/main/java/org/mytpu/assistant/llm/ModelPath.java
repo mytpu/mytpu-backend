@@ -66,6 +66,12 @@ public class ModelPath {
         }
         String text = reply.text();
         TokenUsage usage = reply.usage();
+        // Модель иногда отвечает «не нашёл» или отказывается, не вызвав инструмент. Для DOCS_HOWTO
+        // доверять такому ответу нельзя: сами зовём docs_search и отвечаем по данным.
+        if (route.intent() == Intent.DOCS_HOWTO && !route.tools().isEmpty() && !routeToolCalled(route, trace)) {
+            DirectResult result = fallback(route, trace);
+            return new Outcome(result, "template_no_tool_call", trace.calls(), usage);
+        }
         if (trace.nothingFound()) {
             return new Outcome(templates.notFound(), "template_not_found", trace.calls(), usage);
         }
@@ -79,7 +85,7 @@ public class ModelPath {
     }
 
     private DirectResult fallback(Route route, ToolTrace trace) {
-        if (trace.isEmpty()) {
+        if (!route.tools().isEmpty() && !routeToolCalled(route, trace)) {
             String query = route.slots().getOrDefault("query", "");
             if (route.tools().isEmpty() || query.isBlank()) {
                 return route.intent() == Intent.OTHER ? templates.offTopic() : templates.notFound();
@@ -94,6 +100,10 @@ public class ModelPath {
             }
         }
         return templates.fromData(trace);
+    }
+
+    private static boolean routeToolCalled(Route route, ToolTrace trace) {
+        return trace.calls().stream().anyMatch(call -> route.tools().contains(call.tool()));
     }
 
     private static DirectResult fromModel(String text, ToolTrace trace) {

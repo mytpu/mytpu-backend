@@ -53,6 +53,18 @@ class HybridDocsSearchTest {
     }
 
     @Test
+    void returnsMatchedChunkTextAndLexicalCandidates() throws Exception {
+        String sql = searchSql();
+        // модель получает текст найденного куска, а не начало всего раздела
+        assertThat(sql).contains("c.text AS chunk_text");
+        assertThat(sql).doesNotContain("s.text AS section_text");
+        assertThat(sql).contains("plainto_tsquery('russian', :rawQuery)");
+        assertThat(sql).contains("SELECT chunk_id, r FROM lex");
+        // лексическая ветка не включает found сама по себе — иначе 8 из 9 безответных давали ложный ответ
+        assertThat(sql).doesNotContain("in_lex");
+    }
+
+    @Test
     void parametersHaveDefaults() throws Exception {
         Object search = Class.forName("org.mytpu.rag.search.RagProperties$Search")
                 .getDeclaredConstructor().newInstance();

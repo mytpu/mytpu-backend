@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -55,6 +56,7 @@ class ModelPathEndToEndTest {
     private static final AtomicInteger MODEL_CALLS = new AtomicInteger();
     private static final AtomicInteger GATEWAY_CALLS = new AtomicInteger();
     private static final AtomicReference<Boolean> DOC_FOUND = new AtomicReference<>(true);
+    private static final AtomicBoolean MODEL_SKIPS_TOOL = new AtomicBoolean(false);
 
     @Autowired
     private ChatService chat;
@@ -74,6 +76,7 @@ class ModelPathEndToEndTest {
         MODEL_CALLS.set(0);
         GATEWAY_CALLS.set(0);
         DOC_FOUND.set(true);
+        MODEL_SKIPS_TOOL.set(false);
     }
 
     @AfterAll
@@ -149,6 +152,20 @@ class ModelPathEndToEndTest {
     }
 
     @Test
+    @DisplayName("Модель ответила без вызова docs_search → помощник сам ищет и отвечает по данным")
+    void missingToolCallIsRecovered() {
+        MODEL_SKIPS_TOOL.set(true);
+        FINAL_ANSWER.set("Не нашёл информацию в документах.");
+
+        String answer = ask("Как получить справку об обучении?");
+
+        assertTrue(answer.contains(EXCERPT), answer);
+        assertTrue(answer.contains(DOC_URL), answer);
+        assertEquals(1, GATEWAY_CALLS.get());
+        assertEquals(1, MODEL_CALLS.get());
+    }
+
+    @Test
     @DisplayName("Поток: ответ модели после проверки — card, sources, delta, done")
     void streamCarriesVerifiedAnswer() {
         List<ServerSentEvent<?>> events = chat.streamChat(new ChatRequest("Как получить справку об обучении?"))
@@ -198,7 +215,7 @@ class ModelPathEndToEndTest {
         boolean argumentsWereBad = request.contains("bad_arguments");
         String message;
         String finish;
-        if (hasToolResult && !argumentsWereBad) {
+        if ((hasToolResult && !argumentsWereBad) || (!hasToolResult && MODEL_SKIPS_TOOL.get())) {
             message = "{\"role\":\"assistant\",\"content\":" + quote(FINAL_ANSWER.get()) + "}";
             finish = "stop";
         } else {

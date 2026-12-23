@@ -11,6 +11,7 @@ import org.mytpu.assistant.dto.Source;
 import org.mytpu.assistant.router.Intent;
 import org.mytpu.assistant.router.Route;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -96,5 +97,33 @@ class DirectAnswererTest {
         assertTrue(result.message().contains("Расписание группы 8К31"));
         assertTrue(result.card().isPresent());
         assertEquals(1, result.sources().size());
+    }
+
+    @Test
+    @DisplayName("Объект не найден в расписании — адрес добирается из документов")
+    void shouldFallBackToDocsForAddress() {
+        ToolAnswer empty = new ToolAnswer("По запросу «Единый деканат» ничего не нашлось.",
+                JsonNodeFactory.instance.objectNode(), null, false, List.of());
+        when(toolsClient.call(eq("rasp_find"), any())).thenReturn(empty);
+
+        var data = JsonMapper.builder().build().createObjectNode();
+        var hit = data.putArray("hits").addObject();
+        hit.put("title", "Справки и выписки");
+        hit.put("section", "Справка о действующем статусе студента ТПУ");
+        hit.put("url", "https://tpu.ru/student/transfers-and-restorations/references-and-extracts");
+        hit.put("excerpt", "Единый деканат: ул. Белинского, 53а, оф. 117.");
+        data.put("found", true);
+        ToolAnswer docs = new ToolAnswer("Нашлось в документах ТПУ", data, null, true,
+                List.of(new Source("Справки и выписки", "https://tpu.ru/student/transfers-and-restorations/references-and-extracts")));
+        when(toolsClient.call(eq("docs_search"), any())).thenReturn(docs);
+
+        Route route = new Route(Intent.ROOM_WHERE, 0.9, Map.of("query", "Единый деканат"), List.of("rasp_find"));
+        DirectResult result = directAnswerer.answer(route);
+
+        assertTrue(result.message().contains("ул. Белинского, 53а, оф. 117"), result.message());
+        assertTrue(result.message().contains("references-and-extracts"), result.message());
+        assertTrue(result.sources().size() >= 1);
+        assertEquals("rasp_find", result.card().orElseThrow().tool());
+        Mockito.verify(toolsClient).call(eq("docs_search"), any());
     }
 }

@@ -64,6 +64,8 @@ class EvalScorerTest {
         assertTrue(EvalScorer.valueMatches("10 корпус", "Учебный корпус № 10"));
         assertFalse(EvalScorer.valueMatches("10 корпус", "Учебный корпус № 2"));
         assertFalse(EvalScorer.valueMatches("8К31", "8К32"));
+        assertTrue(EvalScorer.valueMatches("справка подтверждающая статус студента", "справка о статусе студента"));
+        assertFalse(EvalScorer.valueMatches("08-31", "расписание занятий"));
     }
 
     @Test
@@ -77,6 +79,22 @@ class EvalScorerTest {
 
         assertTrue(report.answerCorrect() == 1);
         assertFalse(report.costConfigured());
+    }
+
+    @Test
+    @DisplayName("Словоформы и падежи в ответе не роняют факт, цифры остаются строгими")
+    void matchesAnswerFactsByWordForms() {
+        EvalQuestion question = question("q1", "docs_search", Map.of(),
+                List.of("отсутствие академической задолженности", "2 раза в год"), false);
+        EvalReport report = EvalScorer.score(List.of(question),
+                List.of(new EvalAttempt("Отсутствие академических задолженностей, 2 раза в год.", "llm", List.of(), 0, 0, 1, null)),
+                0, 0);
+        assertTrue(report.answerCorrect() == 1);
+
+        EvalReport wrongNumber = EvalScorer.score(List.of(question),
+                List.of(new EvalAttempt("Отсутствие академических задолженностей, 3 раза в год.", "llm", List.of(), 0, 0, 1, null)),
+                0, 0);
+        assertTrue(wrongNumber.answerCorrect() == 0);
     }
 
     private static EvalQuestion question(String id, String tool, Map<String, String> args, List<String> facts,

@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class TemplateAnswers {
     private static final Locale RU = Locale.forLanguageTag("ru");
-    private static final int EXCERPT_CHARS = 600;
+    private static final int EXCERPT_CHARS = 1500;
 
     private final MessageSource messages;
 
