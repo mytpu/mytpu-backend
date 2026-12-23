@@ -127,4 +127,28 @@ class ChatServiceDirectTest {
         assertTrue(response.message().contains("8К31"));
         assertEquals(0, mlCallCount.get(), "ml-server не должен вызываться");
     }
+
+    @Test
+    @DisplayName("Уточнение расписания и ответ группой проходят прямым путём")
+    void shouldClarifyScheduleThenAnswerGroup() {
+        ChatResponse clarify = chatService.chat(new ChatRequest("Какое завтра расписание"), () -> {});
+
+        assertTrue(clarify.message().contains("Уточните группу или фамилию преподавателя"));
+        assertEquals(0, mlCallCount.get());
+
+        ToolAnswer answer = new ToolAnswer(
+                "Группа 8К31: расписание занятий",
+                JsonNodeFactory.instance.objectNode(),
+                null,
+                true,
+                List.of(new Source("8К31", "https://rasp.tpu.ru/kalendar.html?hash=8k31"))
+        );
+        when(gatewayToolsClient.call(eq("rasp_find"), any())).thenReturn(answer);
+
+        ChatResponse group = chatService.chat(new ChatRequest("8к31", clarify.conversationId()), () -> {});
+
+        assertTrue(group.message().contains("8К31"));
+        assertEquals(clarify.conversationId(), group.conversationId());
+        assertEquals(0, mlCallCount.get());
+    }
 }

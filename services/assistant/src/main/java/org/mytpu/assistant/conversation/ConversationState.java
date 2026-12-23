@@ -37,7 +37,13 @@ public record ConversationState(
             return this;
         }
         Map<String, String> merged = new HashMap<>(this.slots);
-        merged.putAll(newSlots);
+        newSlots.forEach((key, value) -> {
+            if (value == null || value.isBlank()) {
+                merged.remove(key);
+            } else {
+                merged.put(key, value);
+            }
+        });
         return new ConversationState(this.messages, merged);
     }
 }

@@ -40,7 +40,7 @@ public record Route(
             return false;
         }
         return switch (intent) {
-            case GREETING -> true;
+            case GREETING, CLARIFY -> true;
             case OTHER -> false; // модель решает, вопрос ли это о ТПУ (правило 8 подсказки)
             case ROOM_WHERE, SCHEDULE -> slots.containsKey("query") && !slots.get("query").isBlank();
             case DOCS_HOWTO -> false; // В части А поиск по документам идёт через модель (шаг 9)

@@ -49,6 +49,12 @@ public class DirectAnswerer {
             return DirectResult.textOnly(text);
         }
 
+        if (route.intent() == Intent.CLARIFY) {
+            String def = "Уточните группу или фамилию преподавателя — и я найду расписание.";
+            String text = messages.getMessage("chat.direct.schedule_clarify", null, def, RU);
+            return DirectResult.textOnly(text);
+        }
+
         if (route.intent() == Intent.ROOM_WHERE || route.intent() == Intent.SCHEDULE) {
             String query = route.slots().getOrDefault("query", "");
             if (query.length() > 100) {

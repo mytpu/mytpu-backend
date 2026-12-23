@@ -58,6 +58,18 @@ class DirectAnswererTest {
     }
 
     @Test
+    @DisplayName("Уточнение по расписанию отвечает шаблоном без вызова инструментов")
+    void shouldAnswerScheduleClarifyWithTemplate() {
+        Route route = new Route(Intent.CLARIFY, 1.0, Map.of("await", "schedule"), List.of());
+        DirectResult result = directAnswerer.answer(route);
+
+        assertTrue(result.message().contains("Уточните группу или фамилию преподавателя"));
+        assertTrue(result.card().isEmpty());
+        assertTrue(result.sources().isEmpty());
+        Mockito.verifyNoInteractions(toolsClient);
+    }
+
+    @Test
     @DisplayName("Поиск аудитории вызывает rasp_find и добавляет ссылки к ответу")
     void shouldAnswerRoomWhereViaTool() {
         ToolAnswer mockAnswer = new ToolAnswer(

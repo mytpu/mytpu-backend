@@ -1,9 +1,11 @@
 package org.mytpu.assistant.router;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,6 +33,52 @@ public class IntentRouter {
             Pattern.compile("(?:(\\d{1,2})\\s*(?:-?(?:й|го|м|ом))?\\s*корпус[а-яё]*|корпус[а-яё]*\\s*(\\d{1,2}))", FLAGS);
     private static final Pattern TEACHER =
             Pattern.compile("(?:преподавател[а-яё]*|препод[а-яё]*)\\s+([а-яёa-z]+)", FLAGS);
+
+    /** Слова повестки расписания: если они есть, остаток строки не считаем фамилией. */
+    private static final Pattern SCHEDULE_TOPIC = Pattern.compile(
+            "\\b(?:сесси[а-яё]*|экзамен[а-яё]*|зач[её]т[а-яё]*|звонк[а-яё]*|каникул[а-яё]*|календарн[а-яё]*)\\b",
+            FLAGS
+    );
+
+    /** Служебные слова запроса о расписании, которые не могут быть фамилией. */
+    private static final Pattern SCHEDULE_NOISE = Pattern.compile(
+            "\\b(?:расписани[а-яё]*|пар(?:ы|а|у|е)?|заняти[а-яё]*|сесси[а-яё]*|экзамен[а-яё]*|"
+            + "зач[её]т[а-яё]*|календарн[а-яё]*|график[а-яё]*|звонк[а-яё]*|каникул[а-яё]*|"
+            + "консультаци[а-яё]*|практик[а-яё]*|пересдач[а-яё]*|защит[а-яё]*|лекци[а-яё]*|семинар[а-яё]*|"
+            + "лабораторн[а-яё]*|коллоквиум[а-яё]*|контрольн[а-яё]*|аттестаци[а-яё]*|модул[а-яё]*|"
+            + "студент[а-яё]*|библиотек[а-яё]*|автобус[а-яё]*|движени[а-яё]*|"
+            + "неделя|недели|неделю|неделе|неделей|день|дня|дни|дню|днем|днём|"
+            + "сегодня|завтра|послезавтра|вчера|тпу|политех[а-яё]*|университет[а-яё]*|"
+            + "преподавател[а-яё]*|препод[а-яё]*|групп[а-яё]*|аудитори[а-яё]*|кабинет[а-яё]*|корпус[а-яё]*|"
+            + "следующ[а-яё]*|этой|этом|этого|это|"
+            + "где|когда|как|какая|какой|какое|какие|покажи[а-яё]*|показать|посмотреть|найти|найди[а-яё]*|"
+            + "подскажи[а-яё]*|скажи[а-яё]*|пожалуйста|можно|есть|мне|нужно|хочу|узнать|дай|выведи[а-яё]*|"
+            + "на|в(?!\\.)|во|у(?!\\.)|с(?!\\.)|со|по|для|и(?!\\.)|а(?!\\.)|о(?!\\.)|об|ли)\\b",
+            FLAGS
+    );
+
+    private static final Pattern PERSON_WORD = Pattern.compile("[а-яё]+(?:-[а-яё]+)?", FLAGS);
+    private static final Pattern PERSON_INITIALS = Pattern.compile("(?:[а-яё]{1,2}\\.){1,2}", FLAGS);
+    /** Вопрос о том, где/как посмотреть расписание, а не о конкретных занятиях. */
+    private static final Pattern SCHEDULE_HOWTO = Pattern.compile(
+            "\\b(?:где|как|посмотреть|смотреть|найти|найди[а-яё]*|узнать|ссылка|ссылку|сайт|портал)\\b",
+            FLAGS
+    );
+    private static final Pattern ASKS_SCHEDULE_CONTENT = Pattern.compile(
+            "\\b(?:какое|какая|какой|какие|покажи[а-яё]*|показать|дай|выведи[а-яё]*)\\b",
+            FLAGS
+    );
+    /** Остатки, которые не должны становиться фамилией, даже если не попали под {@link #SCHEDULE_NOISE}. */
+    private static final Set<String> NAME_STOP_WORDS = Set.of(
+            "расписание", "расписания", "пары", "пара", "занятия", "занятий", "сессия", "сессии",
+            "экзамен", "экзамены", "экзаменов", "зачет", "зачеты", "зачетов", "график", "звонков",
+            "каникулы", "каникул", "неделя", "недели", "неделю", "сегодня", "завтра", "тпу",
+            "группа", "группы", "группу", "аудитория", "аудитории", "корпус", "корпуса",
+            "практика", "практики", "консультация", "консультации", "пересдача", "пересдачи",
+            "защита", "защиты", "вкр", "движение", "движения", "автобус", "автобусы", "автобусов",
+            "работа", "работы", "студентов", "студенты", "студента", "начинается", "начинаются",
+            "курс", "курса", "курсов", "первого", "второго", "третьего", "четвертого", "пятого"
+    );
 
     private static final Pattern GREETING_ONLY = Pattern.compile(
             "^(?:привет[а-яё]*|здравствуй[а-яё]*|добр(?:ый|ое|ой)\\s+(?:день|утро|вечер|ночи)|хай|салют|спасибо|благодарю|кто ты|ты кто|что ты умеешь|как тебя зовут)(?:\\s.*)?$",
@@ -80,6 +128,7 @@ public class IntentRouter {
         boolean hasScheduleContext = query.group().isPresent() || contextSlots.containsKey("group")
                 || contextSlots.containsKey("teacher");
         boolean isDateFollowUp = query.date().isPresent() && (lower.startsWith("а ") || lower.contains("завтра") || lower.contains("недел"));
+        boolean awaitingSchedule = "schedule".equals(contextSlots.get("await"));
 
         if (hasScheduleKw || (hasScheduleContext && (isDateFollowUp || query.date().isPresent() || lower.contains("расписан")))) {
             return buildScheduleRoute(query, contextSlots, lower, slots);
@@ -104,6 +153,11 @@ public class IntentRouter {
             return new Route(Intent.GREETING, 1.0, slots, List.of());
         }
 
+        // Ответ на уточняющий вопрос о расписании: группа, дата или фамилия преподавателя.
+        if (awaitingSchedule && isScheduleClarifyReply(query, lower)) {
+            return buildScheduleRoute(query, contextSlots, lower, slots);
+        }
+
         // 5. Остальное — модели с инструментами: вопрос о ТПУ без ключевых слов не должен получать отказ шаблоном.
         // Без модели помощник ищет тот же текст в документах.
         slots.put("query", extractCleanQuery(raw));
@@ -123,6 +177,9 @@ public class IntentRouter {
         query.date().ifPresent(d -> slots.put("date", d.from().toString()));
 
         String teacher = extractTeacher(lower);
+        if (teacher == null && !slots.containsKey("group") && query.date().isEmpty()) {
+            teacher = extractScheduleTeacher(lower);
+        }
         if (teacher == null && contextSlots.containsKey("teacher") && !slots.containsKey("group")) {
             teacher = contextSlots.get("teacher");
         }
@@ -131,6 +188,9 @@ public class IntentRouter {
             slots.put("query", teacher);
         } else if (slots.containsKey("group")) {
             slots.put("query", slots.get("group"));
+        } else if (shouldClarifySchedule(query, lower)) {
+            slots.put("await", "schedule");
+            return new Route(Intent.CLARIFY, 1.0, slots, List.of());
         } else if (lower.contains("календарн")) {
             slots.put("query", "календарный график");
         } else if (lower.contains("сесси")) {
@@ -140,6 +200,28 @@ public class IntentRouter {
         }
 
         return new Route(Intent.SCHEDULE, 0.9, slots, SCHEDULE_TOOLS);
+    }
+
+    private static boolean shouldClarifySchedule(NormalizedQuery query, String lower) {
+        if (SCHEDULE_TOPIC.matcher(lower).find() || SCHEDULE_HOWTO.matcher(lower).find()) {
+            return false;
+        }
+        // Группа или номер в запросе (в том числе нестандартный код вроде «08-31») — это не пустой вопрос.
+        if (lower.matches(".*\\d.*")) {
+            return false;
+        }
+        return query.date().isPresent() || ASKS_SCHEDULE_CONTENT.matcher(lower).find();
+    }
+
+    /** Короткий ответ на «уточните группу или фамилию»: группа, дата или имя, а не новый вопрос. */
+    private static boolean isScheduleClarifyReply(NormalizedQuery query, String lower) {
+        if (query.group().isPresent()) {
+            return true;
+        }
+        if (lower.split("\\s+").length > 3) {
+            return false;
+        }
+        return query.date().isPresent() || extractTeacher(lower) != null || extractScheduleTeacher(lower) != null;
     }
 
     private Route buildRoomRoute(NormalizedQuery query, Map<String, String> contextSlots,
@@ -192,13 +274,83 @@ public class IntentRouter {
     private static String extractTeacher(String lower) {
         Matcher m = TEACHER.matcher(lower);
         if (m.find()) {
-            String name = m.group(1);
-            return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+            return capitalizeWord(m.group(1));
         }
         if (lower.contains("стрижак")) {
             return "Стрижак";
         }
         return null;
+    }
+
+    /**
+     * Фамилия без слова «преподаватель»: «расписание Береговенко», «расписание Береговенко И.И.».
+     * Срабатывает, только если после удаления слов о расписании и вопросе осталось 1–3 слова кириллицей.
+     */
+    private static String extractScheduleTeacher(String lower) {
+        if (SCHEDULE_TOPIC.matcher(lower).find()) {
+            return null;
+        }
+        String remainder = SCHEDULE_NOISE.matcher(lower).replaceAll(" ")
+                .replaceAll("[,;:!?()]+", " ")
+                .trim();
+        if (remainder.isEmpty()) {
+            return null;
+        }
+        String[] parts = remainder.split("\\s+");
+        if (parts.length > 3) {
+            return null;
+        }
+        List<String> name = new ArrayList<>();
+        boolean hasWord = false;
+        for (String part : parts) {
+            String token = part;
+            if (!PERSON_INITIALS.matcher(token).matches()) {
+                token = token.replaceAll("^\\.+|\\.+$", "");
+            }
+            if (token.isEmpty() || NAME_STOP_WORDS.contains(token)) {
+                return null;
+            }
+            if (PERSON_INITIALS.matcher(token).matches()) {
+                name.add(token);
+            } else if (PERSON_WORD.matcher(token).matches()) {
+                name.add(token);
+                hasWord = true;
+            } else {
+                return null;
+            }
+        }
+        if (!hasWord) {
+            return null;
+        }
+        return formatPersonName(name);
+    }
+
+    private static String formatPersonName(List<String> tokens) {
+        StringBuilder result = new StringBuilder();
+        for (String token : tokens) {
+            if (result.length() > 0) {
+                result.append(' ');
+            }
+            if (PERSON_INITIALS.matcher(token).matches()) {
+                result.append(token.toUpperCase(Locale.ROOT));
+            } else {
+                result.append(capitalizeWord(token));
+            }
+        }
+        return result.toString();
+    }
+
+    private static String capitalizeWord(String word) {
+        StringBuilder result = new StringBuilder();
+        for (String part : word.split("-")) {
+            if (result.length() > 0) {
+                result.append('-');
+            }
+            if (!part.isEmpty()) {
+                result.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+            }
+        }
+        return result.toString();
     }
 
     private static String extractCleanQuery(String raw) {
