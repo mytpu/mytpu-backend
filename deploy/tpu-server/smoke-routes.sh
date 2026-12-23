@@ -263,7 +263,7 @@ expect_contains "GET / вЂ” X-Frame-Options" 'DENY' "$(header "$B/" X-Frame-O
 expect_contains "GET / вЂ” Referrer-Policy" 'strict-origin-when-cross-origin' "$(header "$B/" Referrer-Policy)"
 expect "GET /assets/app.js вЂ” 200" "200" "$(status "$B/assets/app.js")"
 expect_contains "GET /assets/app.js вЂ” CSP" "script-src 'self'" "$(header "$B/assets/app.js" Content-Security-Policy)"
-expect_contains "GET / вЂ” CSP img-src СЂР°Р·СЂРµС€Р°РµС‚ С„РѕС‚Рѕ РўРџРЈ" "img-src 'self' data: blob: https://staff.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
+expect_contains "GET / вЂ” CSP img-src СЂР°Р·СЂРµС€Р°РµС‚ С„РѕС‚Рѕ РўРџРЈ" "img-src 'self' data: blob: https://staff.tpu.ru https://crm-office.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
 expect_contains "GET / вЂ” CSP СЂР°Р·СЂРµС€Р°РµС‚ blob-worker Draco" "worker-src 'self' blob:;" "$(header "$B/" Content-Security-Policy)"
 expect_contains "GET / вЂ” CSP img-src СЂР°Р·СЂРµС€Р°РµС‚ С…РѕСЃС‚ С„РѕСЂРјС‹ Bitrix24" "img-src 'self' data: blob: https://staff.tpu.ru https://crm-office.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
 expect_contains "GET / вЂ” CSP script-src СЂР°Р·СЂРµС€Р°РµС‚ С…РѕСЃС‚ С„РѕСЂРјС‹ Bitrix24" "script-src 'self' https://crm-office.tpu.ru;" "$(header "$B/" Content-Security-Policy)"
