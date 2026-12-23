@@ -233,6 +233,9 @@ class TpuAcademicClientTest {
                 "{\"user_id\":505601,\"lichnost_id\":505601}"));
         when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
                 "{\"id\":\"505601\",\"applicationId\":\"registered-app\"}"));
+        var studyInfo = URI.create("https://api.tpu.ru/v2/student/info-study?access_token=test-access&apiKey=test-app");
+        when(transport.request(eq(studyInfo), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree(
+                "{\"data\":{\"studies\":[]}}"));
         var rasp = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app"
                 + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00");
         when(transport.request(eq(rasp), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
@@ -465,6 +468,10 @@ class TpuAcademicClientTest {
                 "{\"ownerId\":\"505601\",\"accessToken\":\"test-access\"}"));
         when(transport.request(eq(PROFILE), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree(
                 "{\"user_id\":505601}"));
+        var studyInfo = URI.create("https://api.tpu.ru/v2/student/info-study?access_token=test-access&apiKey=test-app");
+        when(transport.request(eq(studyInfo), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
+                {"data":{"studies":[{"id":203904,"study":{"current":{"semester":3}}}]}}
+                """));
         var raspEvent = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app"
                 + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00");
         when(transport.request(eq(raspEvent), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""

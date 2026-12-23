@@ -393,8 +393,8 @@ class TpuAcademicClient {
                 // Если в контракте есть scheduleRequest, один раз пробуем /client/rasp/event/list (request+sig).
                 JsonNode liveItems = contract.scheduleItems(response);
                 if (!scheduleMatchesWeek(liveItems, monday)) {
-                    JsonNode fallback = fallbackScheduleList(token, profile, monday,
-                            scheduleRequest(profile, liveItems), deadline);
+                    String group = liveItems.isEmpty() ? null : scheduleRequest(profile, liveItems, token, deadline);
+                    JsonNode fallback = fallbackScheduleList(token, profile, monday, group, deadline);
                     if (fallback != null) {
                         log.warn("Расписание: {} не учёл неделю, использован {}", path, SCHEDULE_LIST_PATH);
                         return fallback;
@@ -492,9 +492,12 @@ class TpuAcademicClient {
     }
 
     /** Группа для запасного списка: в /auth/user её нет, но события /rasp/event приносят gruppa[].title. */
-    private String scheduleRequest(JsonNode profile, JsonNode liveItems) {
+    private String scheduleRequest(JsonNode profile, JsonNode liveItems, String token, long deadline) {
         String configured = contract.scheduleRequest(profile);
         if (configured != null) return configured;
+        StudyIds ids = studyIds(token, profile, deadline);
+        // Преподавателю группу не подставляем: его расписание не равно расписанию группы из события.
+        if (ids.studentId() == null || ids.semester() == null) return null;
         for (JsonNode item : liveItems) {
             for (JsonNode group : item.path("gruppa")) {
                 String title = group.path("title").asText("").strip();
