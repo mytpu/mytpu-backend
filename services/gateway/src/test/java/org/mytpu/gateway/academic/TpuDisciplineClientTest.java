@@ -199,4 +199,100 @@ class TpuDisciplineClientTest {
         var failure = assertThrows(AcademicSession.Failure.class, () -> client.readDiscipline(badReq, "cli_app"));
         assertEquals(400, failure.status.value());
     }
+
+    @Test
+    void readsAllStudyRecordsAndSelectsRequestedGroup() {
+        JsonMapper json = JsonMapper.builder().build();
+        List<URI> called = new ArrayList<>();
+        AcademicJsonTransport transport = new AcademicJsonTransport(json) {
+            @Override
+            JsonNode request(URI uri, String method, Map<String, String> headers, Duration timeout) {
+                called.add(uri);
+                String path = uri.getPath();
+                if ("/internal/academic/credentials".equals(path)) {
+                    return json.readTree("{\"ownerId\":\"101\",\"accessToken\":\"tok\"}");
+                }
+                if ("/v2/auth/user".equals(path)) {
+                    return json.readTree("{\"user_id\":101}");
+                }
+                if ("/v2/student/info-study".equals(path)) {
+                    return json.readTree("""
+                            {"data":{"studies":[
+                              {"id":195694,"gruppa":{"id":41598,"title":"ОП23И","plan_id":30030},"study":{"current":{"semester":4}}},
+                              {"id":195655,"gruppa":{"id":41600,"title":"ОП23Ф","plan_id":30030},"study":{"current":{"semester":4}}},
+                              {"id":193295,"gruppa":{"id":40910,"title":"8К32","plan_id":29116},"study":{"current":{"semester":7}}}
+                            ]}}
+                            """);
+                }
+                if ("/v2/client/deaneries/grades/get-disciplines".equals(path)) {
+                    return json.readTree(DISCIPLINES_RESPONSE);
+                }
+                if ("/v2/client/deaneries/grades/get-discipline-detail".equals(path)) {
+                    return json.readTree(DETAIL_RESPONSE);
+                }
+                throw new AssertionError("Unexpected URI: " + uri);
+            }
+        };
+        var client = new TpuAcademicClient(
+                "https://identity.internal", "A".repeat(43), "pub-key", "sign-key",
+                CONTRACT, json, transport, new ClientRateLimit(100));
+        var studiesReq = new MockHttpServletRequest("GET", "/app/academic/studies");
+        studiesReq.addHeader("X-MyTPU-Session", "S".repeat(43));
+        var studies = client.read(studiesReq, "studies", "cli_app");
+        assertEquals("tpu", studies.source());
+        assertEquals(3, studies.items().size());
+        assertEquals(195694, studies.items().get(0).path("studyId").asInt());
+        assertEquals("ОП23И", studies.items().get(0).path("groupTitle").asText());
+        assertEquals(4, studies.items().get(0).path("semester").asInt());
+        assertFalse(studies.items().get(0).path("current").asBoolean());
+        assertFalse(studies.items().get(1).path("current").asBoolean());
+        assertEquals(193295, studies.items().get(2).path("studyId").asInt());
+        assertEquals("8К32", studies.items().get(2).path("groupTitle").asText());
+        assertEquals(7, studies.items().get(2).path("semester").asInt());
+        assertTrue(studies.items().get(2).path("current").asBoolean());
+
+        var defaultReq = new MockHttpServletRequest("GET", "/app/academic/disciplines");
+        defaultReq.addHeader("X-MyTPU-Session", "S".repeat(43));
+        assertEquals(2, client.read(defaultReq, "disciplines", "cli_app").items().size());
+        URI defaultUri = called.stream().filter(u -> u.getPath().endsWith("/get-disciplines")).reduce((a, b) -> b)
+                .orElseThrow();
+        String defaultQuery = defaultUri.getQuery();
+        assertTrue(defaultQuery.contains("student_id=193295"));
+        assertTrue(defaultQuery.contains("group_id=40910"));
+        assertTrue(defaultQuery.contains("semestr=7"));
+
+        var opReq = new MockHttpServletRequest("GET", "/app/academic/disciplines");
+        opReq.addHeader("X-MyTPU-Session", "S".repeat(43));
+        opReq.setParameter("studyId", "195694");
+        assertEquals(2, client.read(opReq, "disciplines", "cli_app").items().size());
+        URI opUri = called.stream().filter(u -> u.getPath().endsWith("/get-disciplines")).reduce((a, b) -> b)
+                .orElseThrow();
+        String opQuery = opUri.getQuery();
+        assertTrue(opQuery.contains("student_id=195694"));
+        assertTrue(opQuery.contains("group_id=41598"));
+        assertTrue(opQuery.contains("semestr=4"));
+
+        long beforeForeign = called.stream().filter(u -> u.getPath().endsWith("/get-disciplines")).count();
+        var foreignReq = new MockHttpServletRequest("GET", "/app/academic/disciplines");
+        foreignReq.addHeader("X-MyTPU-Session", "S".repeat(43));
+        foreignReq.setParameter("studyId", "999999");
+        var foreign = assertThrows(AcademicSession.Failure.class,
+                () -> client.read(foreignReq, "disciplines", "cli_app"));
+        assertEquals(400, foreign.status.value());
+        assertEquals(beforeForeign,
+                called.stream().filter(u -> u.getPath().endsWith("/get-disciplines")).count());
+
+        var detailReq = new MockHttpServletRequest("GET", "/app/academic/discipline");
+        detailReq.addHeader("X-MyTPU-Session", "S".repeat(43));
+        detailReq.setParameter("disciplineId", "162");
+        detailReq.setParameter("assessmentTypeId", "1");
+        detailReq.setParameter("studyId", "195694");
+        client.readDiscipline(detailReq, "cli_app");
+        URI detailUri = called.stream()
+                .filter(u -> u.getPath().endsWith("/get-discipline-detail")).reduce((a, b) -> b).orElseThrow();
+        String detailQuery = detailUri.getQuery();
+        assertTrue(detailQuery.contains("student_id=195694"));
+        assertTrue(detailQuery.contains("group_id=41598"));
+        assertTrue(detailQuery.contains("semestr=4"));
+    }
 }

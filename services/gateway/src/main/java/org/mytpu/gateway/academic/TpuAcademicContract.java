@@ -29,6 +29,7 @@ final class TpuAcademicContract {
             "schedule", SCHEDULE_FIELDS);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final Pattern SAFE_PATH = Pattern.compile("^/[A-Za-z0-9/_-]+$");
+    private static final int MAX_STUDIES = 50;
 
     private final JsonNode config;
     private final String studyInfoPath;
@@ -42,12 +43,21 @@ final class TpuAcademicContract {
     private final JsonPointer planIdPointer;
     private final JsonPointer groupIdPointer;
     private final JsonPointer groupTitlePointer;
+    private final JsonPointer studiesPointer;
+    private final JsonPointer studyStudentIdPointer;
+    private final JsonPointer studySemesterPointer;
+    private final JsonPointer studyGroupIdPointer;
+    private final JsonPointer studyGroupTitlePointer;
+    private final JsonPointer studyPlanIdPointer;
 
     private record Selector(JsonPointer pointer, List<String> segments) {
         boolean wildcard() {
             return segments != null;
         }
     }
+
+    /** Одна запись обучения из {@code info-study} с нормализованными селекторами контракта. */
+    record Study(String studentId, String groupId, String semester, String title, String planId, boolean current) { }
 
     TpuAcademicContract(String config, JsonMapper json) {
         try {
@@ -58,8 +68,8 @@ final class TpuAcademicContract {
             var profile = this.config.path("profile");
             this.studyInfoPath = optionalPath(profile, "studyInfoPath");
             pointer(profile, "ownerId");
-            pointer(profile, "studentId");
-            pointer(profile, "semester");
+            var studentIdPointer = pointer(profile, "studentId");
+            var semesterPointer = pointer(profile, "semester");
 
             var scheduleSection = this.config.path("schedule");
             this.schedulePath = optionalPath(scheduleSection, "path");
@@ -78,6 +88,19 @@ final class TpuAcademicContract {
             var configuredGroupTitle = optionalPointer(profile, "groupTitle");
             this.groupTitlePointer = configuredGroupTitle != null
                     ? configuredGroupTitle : JsonPointer.compile("/data/studies/0/gruppa/title");
+            var configuredStudies = optionalPointer(profile, "studies");
+            var studiesArray = configuredStudies != null ? configuredStudies : studiesArray(studentIdPointer);
+            this.studiesPointer = studiesArray;
+            this.studyStudentIdPointer = studiesArray == null
+                    ? null : relativeStudy(studentIdPointer, studiesArray, "/id");
+            this.studySemesterPointer = studiesArray == null
+                    ? null : relativeStudy(semesterPointer, studiesArray, "/study/current/semester");
+            this.studyGroupIdPointer = studiesArray == null
+                    ? null : relativeStudy(groupIdPointer, studiesArray, "/gruppa/id");
+            this.studyGroupTitlePointer = studiesArray == null
+                    ? null : relativeStudy(groupTitlePointer, studiesArray, "/gruppa/title");
+            this.studyPlanIdPointer = studiesArray == null
+                    ? null : relativeStudy(planIdPointer, studiesArray, "/gruppa/plan_id");
             pointer(scheduleSection, "items");
             var configuredListItems = optionalPointer(scheduleSection, "listItems");
             this.scheduleListItems = configuredListItems != null
@@ -170,6 +193,98 @@ final class TpuAcademicContract {
         String text = value.isString() || value.isIntegralNumber() ? value.asText() : "";
         if (text.length() > 128) throw AcademicJsonTransport.unavailable();
         return text.isBlank() ? null : text;
+    }
+
+    /**
+     * Все записи обучения из {@code info-study}. Если массив недоступен или пуст, возвращаем одну запись
+     * из прежних селекторов профиля — старые контракты и преподаватели без учебных записей не ломаются.
+     */
+    List<Study> studies(JsonNode studyInfo) {
+        List<Study> parsed = new ArrayList<>();
+        if (studiesPointer != null) {
+            var array = studyInfo.at(studiesPointer);
+            if (array.isArray() && !array.isEmpty() && array.size() <= MAX_STUDIES) {
+                for (JsonNode item : array) {
+                    Study study = study(item);
+                    if (study != null) parsed.add(study);
+                }
+            }
+        }
+        if (parsed.isEmpty()) {
+            Study single = legacyStudy(studyInfo);
+            if (single != null) parsed.add(single);
+        }
+        if (parsed.isEmpty()) return List.of();
+        int current = 0;
+        for (int i = 1; i < parsed.size(); i++) {
+            if (Long.parseLong(parsed.get(i).semester()) > Long.parseLong(parsed.get(current).semester())) {
+                current = i;
+            }
+        }
+        List<Study> marked = new ArrayList<>(parsed.size());
+        for (int i = 0; i < parsed.size(); i++) {
+            Study study = parsed.get(i);
+            marked.add(new Study(study.studentId(), study.groupId(), study.semester(), study.title(),
+                    study.planId(), i == current));
+        }
+        return List.copyOf(marked);
+    }
+
+    private Study study(JsonNode item) {
+        if (!item.isObject() || studyStudentIdPointer == null) return null;
+        String studentId = positiveText(item.at(studyStudentIdPointer));
+        String groupId = positiveText(item.at(studyGroupIdPointer));
+        String semester = positiveText(item.at(studySemesterPointer));
+        if (studentId == null || groupId == null || semester == null) return null;
+        String title = text(item.at(studyGroupTitlePointer));
+        return new Study(studentId, groupId, semester, title != null ? title : groupId,
+                positiveText(item.at(studyPlanIdPointer)), false);
+    }
+
+    private Study legacyStudy(JsonNode source) {
+        String rawStudentId = optionalProfileValue(source, "studentId");
+        String rawSemester = optionalProfileValue(source, "semester");
+        String studentId = positiveId(rawStudentId) ? rawStudentId : null;
+        String semester = positiveId(rawSemester) ? rawSemester : null;
+        if (studentId == null || semester == null) return null;
+        String rawGroupId = groupId(source);
+        String rawPlanId = planId(source);
+        String groupId = positiveId(rawGroupId) ? rawGroupId : null;
+        String title = groupTitle(source);
+        return new Study(studentId, groupId, semester, title != null ? title : groupId,
+                positiveId(rawPlanId) ? rawPlanId : null, false);
+    }
+
+    private static boolean positiveId(String value) {
+        return value != null && value.matches("[1-9][0-9]{0,17}");
+    }
+
+    private static String positiveText(JsonNode value) {
+        String text = text(value);
+        return positiveId(text) ? text : null;
+    }
+
+    private static String text(JsonNode value) {
+        if (value == null || value.isMissingNode() || value.isNull()) return null;
+        String text = value.isString() || value.isIntegralNumber() ? value.asText().strip() : "";
+        return text.isBlank() || text.length() > 128 ? null : text;
+    }
+
+    /** Массив записей из селектора профиля: {@code /data/studies/0/id} → {@code /data/studies}. */
+    private static JsonPointer studiesArray(JsonPointer studentId) {
+        String raw = studentId.toString();
+        int marker = raw.indexOf("/0/");
+        return marker > 0 ? JsonPointer.compile(raw.substring(0, marker)) : null;
+    }
+
+    /** Селектор поля записи: суффикс после {@code /0}, иначе значение по умолчанию для формы ТПУ. */
+    private static JsonPointer relativeStudy(JsonPointer pointer, JsonPointer array, String fallback) {
+        String raw = pointer.toString();
+        String prefix = array.toString() + "/0/";
+        if (raw.startsWith(prefix)) {
+            return JsonPointer.compile("/" + raw.substring(prefix.length()));
+        }
+        return JsonPointer.compile(fallback);
     }
 
     JsonNode items(String resource, JsonNode response) {
