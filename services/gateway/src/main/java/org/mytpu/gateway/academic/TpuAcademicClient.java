@@ -63,8 +63,7 @@ class TpuAcademicClient {
             "grades", "/client/student/attestation/journals",
             "attendance", "/client/student/attestation/absence",
             "absences", "/client/student/attestation/absence",
-            "schedule", "/client/rasp/event/list",
-            "disciplines", DISCIPLINES_PATH);
+            "schedule", "/client/rasp/event/list");
     private final String appKey;
     private final String signingKey;
     private final String identityKey;
@@ -93,11 +92,9 @@ class TpuAcademicClient {
 
     record DisciplineAnswer(String source, JsonNode item) { }
 
-    private record DisciplineQuery(String disciplineId, String assessmentTypeId) { }
+    private record DisciplineQuery(String disciplineId, String assessmentTypeId, String studyId) { }
 
     private record AcademicIdentity(String owner, String token, JsonNode profile) { }
-
-    private record StudyIds(String studentId, String groupId, String semester, JsonNode source) { }
 
     TpuAcademicClient(String identityUrl,
                       String identityKey, String appKey, String signingKey, String contract, JsonMapper json,
@@ -153,6 +150,12 @@ class TpuAcademicClient {
     }
 
     AcademicMockData.Answer read(HttpServletRequest request, String resource, String application) {
+        if ("disciplines".equals(resource)) {
+            return readDisciplines(request, application);
+        }
+        if ("studies".equals(resource)) {
+            return readStudies(request, application);
+        }
         String path = PATHS.get(resource);
         if (path == null) {
             throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
@@ -172,6 +175,62 @@ class TpuAcademicClient {
         }
     }
 
+    /** Список записей обучения пользователя: по ним веб строит переключатель групп. */
+    AcademicMockData.Answer readStudies(HttpServletRequest request, String application) {
+        if (!request.getParameterMap().isEmpty()) {
+            throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
+        }
+        long deadline = System.nanoTime() + REQUEST_DEADLINE.toNanos();
+        if (!acquire(deadline)) {
+            throw new AcademicSession.Failure(HttpStatus.TOO_MANY_REQUESTS, "rate_limited");
+        }
+        try {
+            AcademicIdentity identity = authenticate(request, application, deadline);
+            ArrayNode items = JsonNodeFactory.instance.arrayNode();
+            for (var study : studies(identity.token(), identity.profile(), deadline)) {
+                if (study.groupId() == null) continue;
+                ObjectNode row = JsonNodeFactory.instance.objectNode();
+                row.put("studyId", Long.parseLong(study.studentId()));
+                row.put("groupTitle", study.title() != null ? study.title() : study.groupId());
+                row.put("semester", Long.parseLong(study.semester()));
+                row.put("current", study.current());
+                items.add(row);
+            }
+            return new AcademicMockData.Answer("tpu", items);
+        } finally {
+            slots.release();
+        }
+    }
+
+    /** Дисциплины выбранной записи обучения; без studyId — текущей. */
+    AcademicMockData.Answer readDisciplines(HttpServletRequest request, String application) {
+        String requestedStudy = requestedStudyId(request);
+        long deadline = System.nanoTime() + REQUEST_DEADLINE.toNanos();
+        if (!acquire(deadline)) {
+            throw new AcademicSession.Failure(HttpStatus.TOO_MANY_REQUESTS, "rate_limited");
+        }
+        try {
+            AcademicIdentity identity = authenticate(request, application, deadline);
+            TpuAcademicContract.Study study = selectedStudy(
+                    studies(identity.token(), identity.profile(), deadline), requestedStudy);
+            if (study == null || study.groupId() == null) {
+                return new AcademicMockData.Answer("tpu", JsonNodeFactory.instance.arrayNode());
+            }
+            String studentId = positiveId("student_id", study.studentId());
+            String groupId = positiveId("group_id", study.groupId());
+            String semester = positiveId("semester", study.semester());
+            var params = Map.of(
+                    "student_id", studentId,
+                    "semestr", semester,
+                    "group_id", groupId);
+            ArrayNode list = TpuDisciplineMapper.disciplines(get(DISCIPLINES_PATH, identity.token(), params, deadline));
+            attachDisciplineDetails(list, identity.owner(), identity.token(), studentId, groupId, semester, deadline);
+            return new AcademicMockData.Answer("tpu", list);
+        } finally {
+            slots.release();
+        }
+    }
+
     DisciplineAnswer readDiscipline(HttpServletRequest request, String application) {
         long deadline = System.nanoTime() + REQUEST_DEADLINE.toNanos();
         DisciplineQuery query = requestedDiscipline(request);
@@ -180,13 +239,14 @@ class TpuAcademicClient {
         }
         try {
             AcademicIdentity identity = authenticate(request, application, deadline);
-            StudyIds ids = studyIds(identity.token(), identity.profile(), deadline);
-            if (ids.studentId() == null || ids.groupId() == null || ids.semester() == null) {
+            TpuAcademicContract.Study study = selectedStudy(
+                    studies(identity.token(), identity.profile(), deadline), query.studyId());
+            if (study == null || study.groupId() == null) {
                 throw AcademicJsonTransport.unavailable();
             }
-            String studentId = positiveId("student_id", ids.studentId());
-            String groupId = positiveId("group_id", ids.groupId());
-            String semester = positiveId("semester", ids.semester());
+            String studentId = positiveId("student_id", study.studentId());
+            String groupId = positiveId("group_id", study.groupId());
+            String semester = positiveId("semester", study.semester());
             JsonNode detail = loadDisciplineDetail(identity.owner(), identity.token(), studentId, groupId, semester,
                     query.disciplineId(), query.assessmentTypeId(), deadline);
             return new DisciplineAnswer("tpu", detail);
@@ -293,20 +353,26 @@ class TpuAcademicClient {
         return new AcademicIdentity(owner, token, profile);
     }
 
-    private StudyIds studyIds(String token, JsonNode profile, long deadline) {
+    private List<TpuAcademicContract.Study> studies(String token, JsonNode profile, long deadline) {
         if (contract.studyInfoPath() != null) {
-            JsonNode studyInfo = get(contract.studyInfoPath(), token, Map.of(), deadline);
-            return new StudyIds(
-                    contract.optionalProfileValue(studyInfo, "studentId"),
-                    contract.groupId(studyInfo),
-                    contract.optionalProfileValue(studyInfo, "semester"),
-                    studyInfo);
+            return contract.studies(get(contract.studyInfoPath(), token, Map.of(), deadline));
         }
-        return new StudyIds(
-                contract.profileValue(profile, "studentId"),
-                contract.groupId(profile),
-                contract.profileValue(profile, "semester"),
-                profile);
+        return contract.studies(profile);
+    }
+
+    /** Без выбора — текущая запись; суффиксы {@code studentId} проверяются по списку пользователя. */
+    private static TpuAcademicContract.Study selectedStudy(List<TpuAcademicContract.Study> studies,
+                                                           String requestedStudentId) {
+        if (requestedStudentId == null) {
+            for (var study : studies) {
+                if (study.current()) return study;
+            }
+            return studies.isEmpty() ? null : studies.get(0);
+        }
+        for (var study : studies) {
+            if (requestedStudentId.equals(study.studentId())) return study;
+        }
+        throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
     }
 
     /** Пиковая нагрузка аудитории: лишние запросы ждут место, а не получают 429 сразу; ждём меньше таймаута Caddy. */
@@ -411,31 +477,15 @@ class TpuAcademicClient {
             }
             return items;
         }
-        StudyIds ids = studyIds(token, profile, deadline);
-        if (ids.studentId() == null || ids.semester() == null) {
+        TpuAcademicContract.Study current = selectedStudy(studies(token, profile, deadline), null);
+        if (current == null || current.studentId() == null || current.semester() == null) {
             return JsonNodeFactory.instance.arrayNode();
         }
-        String studentId = ids.studentId();
-        String semester = ids.semester();
-        JsonNode studySource = ids.source();
-        if ("disciplines".equals(resource)) {
-            if (ids.groupId() == null) {
-                return JsonNodeFactory.instance.arrayNode();
-            }
-            String validStudentId = positiveId("student_id", studentId);
-            String validSemester = positiveId("semester", semester);
-            String validGroupId = positiveId("group_id", ids.groupId());
-            var params = Map.of(
-                    "student_id", validStudentId,
-                    "semestr", validSemester,
-                    "group_id", validGroupId);
-            ArrayNode list = TpuDisciplineMapper.disciplines(get(DISCIPLINES_PATH, token, params, deadline));
-            attachDisciplineDetails(list, owner, token, validStudentId, validGroupId, validSemester, deadline);
-            return list;
-        }
+        String studentId = current.studentId();
+        String semester = current.semester();
         var parameters = Map.of("student_id", positiveId("student_id", studentId),
                 "semester", positiveId("semester", semester));
-        String planId = contract.planId(studySource);
+        String planId = current.planId();
         // План отвечает ~4 с; грузим его параллельно с ведомостью, чтобы не складывать задержки.
         PlanCancellation planCancellation = new PlanCancellation();
         Future<Map<String, String>> kinds = ("grades".equals(resource) || "absences".equals(resource))
@@ -495,10 +545,10 @@ class TpuAcademicClient {
     private String scheduleRequest(JsonNode profile, JsonNode liveItems, String token, long deadline) {
         String configured = contract.scheduleRequest(profile);
         if (configured != null) return configured;
-        StudyIds ids = studyIds(token, profile, deadline);
+        List<TpuAcademicContract.Study> studies = studies(token, profile, deadline);
         // Преподавателю группу не подставляем: его расписание не равно расписанию группы из события.
-        if (ids.studentId() == null || ids.semester() == null) return null;
-        String title = contract.groupTitle(ids.source());
+        if (studies.isEmpty()) return null;
+        String title = selectedStudy(studies, null).title();
         if (title != null) return title;
         // Если в info-study названия нет — первая группа из событий (старое поведение).
         for (JsonNode item : liveItems) {
@@ -572,7 +622,8 @@ class TpuAcademicClient {
 
     private static DisciplineQuery requestedDiscipline(HttpServletRequest request) {
         var parameters = request.getParameterMap();
-        if (parameters.size() != 2) {
+        if (parameters.size() < 2 || parameters.size() > 3
+                || !parameters.containsKey("disciplineId") || !parameters.containsKey("assessmentTypeId")) {
             throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
         }
         String[] disciplineValues = parameters.get("disciplineId");
@@ -586,7 +637,26 @@ class TpuAcademicClient {
         if (!disciplineId.matches("[1-9][0-9]{0,17}") || !assessmentTypeId.matches("[1-9][0-9]{0,17}")) {
             throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
         }
-        return new DisciplineQuery(disciplineId, assessmentTypeId);
+        return new DisciplineQuery(disciplineId, assessmentTypeId, studyIdParameter(parameters));
+    }
+
+    /** Необязательный studyId: только один положительный идентификатор, остальные параметры запрещены. */
+    private static String requestedStudyId(HttpServletRequest request) {
+        var parameters = request.getParameterMap();
+        if (parameters.isEmpty()) return null;
+        if (parameters.size() != 1 || !parameters.containsKey("studyId")) {
+            throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
+        }
+        return studyIdParameter(parameters);
+    }
+
+    private static String studyIdParameter(Map<String, String[]> parameters) {
+        if (!parameters.containsKey("studyId")) return null;
+        String[] values = parameters.get("studyId");
+        if (values == null || values.length != 1 || !values[0].matches("[1-9][0-9]{0,17}")) {
+            throw new AcademicSession.Failure(HttpStatus.BAD_REQUEST, "invalid_arguments");
+        }
+        return values[0].strip();
     }
 
     private JsonNode get(String path, String token, Map<String, String> parameters, long deadline) {
