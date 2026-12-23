@@ -52,6 +52,14 @@ data class RagProperties(
         val maxSectionChars: Int = 3000,
         /** Ширина поиска по HNSW-индексу (hnsw.ef_search): больше — точнее и медленнее. */
         val efSearch: Int = 60,
+        /** Нечёткая текстовая ветка (pg_trgm): опечатки и незавершённые слова; выключается на БД без pg_trgm. */
+        val fuzzyEnabled: Boolean = true,
+        /** Порог similarity(word, текст куска) для попадания в нечёткую выдачу. */
+        val fuzzyThreshold: Double = 0.45,
+        /** Порог «сильного» нечёткого совпадения для `found` (без опоры на вектор). */
+        val fuzzyFoundThreshold: Double = 0.60,
+        /** Сколько нечётких кандидатов берётся до склейки RRF (`pool` для нечёткой ветки). */
+        val fuzzyPool: Int = 60,
     )
 
     data class Chunk(
