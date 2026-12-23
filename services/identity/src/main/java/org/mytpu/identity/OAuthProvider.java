@@ -14,8 +14,13 @@ interface OAuthProvider {
 
     URI logout(URI redirect);
 
-    /** photo — готовая ссылка на фото из профиля ТПУ; null, если провайдер её не дал. */
-    record Profile(String id, String name, String email, String photo) {}
+    /** photo — готовая ссылка на фото из профиля ТПУ; null, если провайдер её не дал.
+     *  login — логин студента из профиля ТПУ (для заявки в CRM); null, если провайдер его не дал. */
+    record Profile(String id, String name, String email, String photo, String login) {
+        public Profile(String id, String name, String email, String photo) {
+            this(id, name, email, photo, null);
+        }
+    }
 
     record Tokens(String access, String refresh, Instant expiresAt) {
         @Override

@@ -80,6 +80,19 @@ class TpuOAuthProviderTest {
 
         assertThat(profile.photo())
                 .isEqualTo("https://staff.tpu.ru/personal/show-photo-personality?lid=697085");
+        assertThat(profile.login()).isEmpty();
+    }
+
+    @Test
+    void readsLoginFromProfileWhenPresent() throws Exception {
+        TpuOAuthProvider provider = provider("""
+                {"user_id":42,"full_name":"Fixture Student","email":"test@example.invalid","login":"student42"}
+                """, 200);
+
+        OAuthProvider.Profile profile = provider.profile(
+                new OAuthProvider.Tokens("access", "refresh", Instant.now().plusSeconds(600)));
+
+        assertThat(profile.login()).isEqualTo("student42");
     }
 
     @Test

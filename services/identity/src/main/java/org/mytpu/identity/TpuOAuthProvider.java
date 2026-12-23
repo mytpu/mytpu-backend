@@ -82,12 +82,19 @@ class TpuOAuthProvider implements OAuthProvider {
         String photo = lichnostId.isBlank() ? null
                 : "https://staff.tpu.ru/personal/show-photo-personality?lid="
                         + URLEncoder.encode(lichnostId, StandardCharsets.UTF_8);
-        return new Profile(field(body, "user_id"), field(body, "full_name"), body.path("email").asText(""), photo);
+        return new Profile(field(body, "user_id"), field(body, "full_name"), body.path("email").asText(""), photo,
+                optionalLogin(body));
     }
 
     @Override
     public URI logout(URI redirect) {
         return uri("/auth/logout?redirect={redirect}", redirect);
+    }
+
+    /** Логин — необязательное поле: старый ответ без него не должен ломать вход. */
+    private static String optionalLogin(JsonNode body) {
+        String login = body.path("login").asText("").strip();
+        return login.length() <= 128 ? login : "";
     }
 
     private JsonNode postTokenForm(Map<String, String> parameters) {
