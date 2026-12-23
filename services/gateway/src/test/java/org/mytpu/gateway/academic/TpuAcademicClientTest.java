@@ -233,6 +233,9 @@ class TpuAcademicClientTest {
                 "{\"user_id\":505601,\"lichnost_id\":505601}"));
         when(transport.request(eq(SESSION), eq("GET"), any())).thenReturn(json.readTree(
                 "{\"id\":\"505601\",\"applicationId\":\"registered-app\"}"));
+        var studyInfo = URI.create("https://api.tpu.ru/v2/student/info-study?access_token=test-access&apiKey=test-app");
+        when(transport.request(eq(studyInfo), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree(
+                "{\"data\":{\"studies\":[]}}"));
         var rasp = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app"
                 + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00");
         when(transport.request(eq(rasp), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
@@ -451,6 +454,47 @@ class TpuAcademicClientTest {
                   "room":"","building":"","teacher":"","kind":""}]
                 """));
         verify(transport).request(eq(raspEvent), eq("GET"), eq(Map.of()), any(Duration.class));
+        verify(transport).request(eq(raspList), eq("GET"), eq(Map.of()), any(Duration.class));
+    }
+
+    @Test
+    void takesGroupFromRaspEventWhenProfileHasNoScheduleRequest() {
+        var liveClient = new TpuAcademicClient("https://identity.example.test", "a".repeat(43),
+                "test-app", "test-signing", LIVE_CONTRACT, json, transport, new ClientRateLimit(100));
+        request.addHeader("X-MyTPU-Session", "b".repeat(43));
+        request.addParameter("date", "2026-12-16");
+        request.setQueryString("date=2026-12-16");
+        when(transport.request(eq(IDENTITY), eq("POST"), any(), any(Duration.class))).thenReturn(json.readTree(
+                "{\"ownerId\":\"505601\",\"accessToken\":\"test-access\"}"));
+        when(transport.request(eq(PROFILE), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree(
+                "{\"user_id\":505601}"));
+        var studyInfo = URI.create("https://api.tpu.ru/v2/student/info-study?access_token=test-access&apiKey=test-app");
+        when(transport.request(eq(studyInfo), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
+                {"data":{"studies":[{"id":203904,"study":{"current":{"semester":3}}}]}}
+                """));
+        var raspEvent = URI.create("https://api.tpu.ru/v2/rasp/event?access_token=test-access&apiKey=test-app"
+                + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00");
+        when(transport.request(eq(raspEvent), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
+                {"event":[{"start":"2026-12-08 10:25:00","end":"2026-12-08 12:00:00",
+                  "disciplina":[{"full_name":"Старая неделя"}],"gruppa":[{"title":"8К31"}]}]}
+                """));
+        var from = "2026-12-14 00:00:00";
+        var to = "2026-12-20 23:59:59";
+        var sig = TpuAcademicClient.signature(
+                Map.of("date_start", from, "date_end", to, "request", "8К31"), "test-signing");
+        var raspList = URI.create("https://api.tpu.ru/v2/client/rasp/event/list"
+                + "?access_token=test-access&apiKey=test-app"
+                + "&date_end=2026-12-20+23%3A59%3A59&date_start=2026-12-14+00%3A00%3A00"
+                + "&request=8%D0%9A31&sig=" + sig);
+        when(transport.request(eq(raspList), eq("GET"), eq(Map.of()), any(Duration.class))).thenReturn(json.readTree("""
+                {"data":[{"start":"2026-12-15 10:25:00","end":"2026-12-15 12:00:00",
+                  "disciplina":[{"full_name":"Новая неделя"}]}]}
+                """));
+
+        assertThat(liveClient.read(request, "schedule", "registered-app").items()).isEqualTo(json.readTree("""
+                [{"dayOfWeek":"TUESDAY","start":"10:25","end":"12:00","subject":"Новая неделя",
+                  "room":"","building":"","teacher":"","kind":""}]
+                """));
         verify(transport).request(eq(raspList), eq("GET"), eq(Map.of()), any(Duration.class));
     }
 
