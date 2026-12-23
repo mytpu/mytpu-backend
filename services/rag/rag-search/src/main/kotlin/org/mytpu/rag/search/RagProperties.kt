@@ -54,7 +54,7 @@ data class RagProperties(
         val efSearch: Int = 60,
         /** Нечёткая текстовая ветка (pg_trgm): опечатки и незавершённые слова; выключается на БД без pg_trgm. */
         val fuzzyEnabled: Boolean = true,
-        /** Порог similarity(word, текст куска) для попадания в нечёткую выдачу. */
+        /** Порог word_similarity(слово, текст куска) для попадания в нечёткую выдачу (идёт в SET LOCAL pg_trgm). */
         val fuzzyThreshold: Double = 0.45,
         /** Порог «сильного» нечёткого совпадения для `found` (без опоры на вектор). */
         val fuzzyFoundThreshold: Double = 0.60,

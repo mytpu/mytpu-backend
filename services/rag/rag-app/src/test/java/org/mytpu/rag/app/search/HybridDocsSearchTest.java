@@ -25,9 +25,10 @@ class HybridDocsSearchTest {
     void fuzzyBranchAndAccessFilterPresent() throws Exception {
         String sql = searchSql();
         assertThat(sql).isNotNull();
-        assertThat(sql).contains("similarity(lower(c.text), w)");
+        assertThat(sql).contains("word_similarity(w, lower(c.text))");
+        assertThat(sql).contains("w <% lower(c.text)");
+        assertThat(sql).doesNotContain("similarity(lower(c.text), w)");
         assertThat(sql).contains("unnest(:words::text[])");
-        assertThat(sql).contains(":fuzzyThreshold");
         assertThat(sql).contains(":fuzzyFoundThreshold");
         assertThat(sql).contains(":fuzzyPool");
         assertThat(sql).contains(":hasWords");

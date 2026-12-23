@@ -102,7 +102,7 @@ if [ "$identity_enabled" = true ]; then
     handle @web_pages {
         root * "$web_root"
         rewrite * /index.html
-        header Content-Security-Policy "default-src 'self'; script-src 'self' https://crm-office.tpu.ru; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://crm-office.tpu.ru; font-src 'self' https://fonts.gstatic.com data: https://crm-office.tpu.ru; img-src 'self' data: blob: https://staff.tpu.ru https://crm-office.tpu.ru; connect-src 'self' https://crm-office.tpu.ru; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        header Content-Security-Policy "default-src 'self'; script-src 'self' https://crm-office.tpu.ru; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://crm-office.tpu.ru; font-src 'self' https://fonts.gstatic.com data: https://crm-office.tpu.ru; img-src 'self' data: blob: https://staff.tpu.ru https://crm-office.tpu.ru; connect-src 'self' https://crm-office.tpu.ru; frame-src https://crm-office.tpu.ru; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://crm-office.tpu.ru; object-src 'none'"
         header Cache-Control "no-cache"
         file_server
     }
@@ -110,7 +110,7 @@ if [ "$identity_enabled" = true ]; then
     @web_files path /assets/* /models/* /draco/* /favicon.svg /.well-known/assetlinks.json
     handle @web_files {
         root * "$web_root"
-        header Content-Security-Policy "default-src 'self'; script-src 'self' https://crm-office.tpu.ru; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://crm-office.tpu.ru; font-src 'self' https://fonts.gstatic.com data: https://crm-office.tpu.ru; img-src 'self' data: blob: https://staff.tpu.ru https://crm-office.tpu.ru; connect-src 'self' https://crm-office.tpu.ru; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        header Content-Security-Policy "default-src 'self'; script-src 'self' https://crm-office.tpu.ru; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://crm-office.tpu.ru; font-src 'self' https://fonts.gstatic.com data: https://crm-office.tpu.ru; img-src 'self' data: blob: https://staff.tpu.ru https://crm-office.tpu.ru; connect-src 'self' https://crm-office.tpu.ru; frame-src https://crm-office.tpu.ru; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://crm-office.tpu.ru; object-src 'none'"
         @web_assets path /assets/*
         header @web_assets Cache-Control "public, max-age=31536000, immutable"
         @web_static path /models/* /draco/* /favicon.svg

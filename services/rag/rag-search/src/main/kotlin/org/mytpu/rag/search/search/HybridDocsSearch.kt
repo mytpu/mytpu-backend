@@ -62,17 +62,21 @@ class HybridDocsSearch(
         val vector = DocumentStore.vectorLiteral(embedder.embedQuery(text))
         val tsQuery = QueryText.orTsQuery(text)
         val words = if (settings.fuzzyEnabled) QueryText.fuzzyWords(text) else emptyList()
+        // Оператор <% берёт порог из GUC pg_trgm.word_similarity_threshold; значение выставлено в SET LOCAL ниже
+        val fuzzyThreshold = settings.fuzzyThreshold.coerceIn(0.0, 1.0)
 
         val rows = tx.execute {
             jdbc.sql("SET LOCAL hnsw.ef_search = ${settings.efSearch}").update()
             jdbc.sql("SET LOCAL hnsw.iterative_scan = relaxed_order").update()
+            if (words.isNotEmpty()) {
+                jdbc.sql("SET LOCAL pg_trgm.word_similarity_threshold = $fuzzyThreshold").update()
+            }
             jdbc.sql(sql)
                 .param("vec", vector)
                 .param("tsq", tsQuery ?: "")
                 .param("hasText", tsQuery != null)
                 .param("words", words.toTypedArray())
                 .param("hasWords", words.isNotEmpty())
-                .param("fuzzyThreshold", settings.fuzzyThreshold)
                 .param("fuzzyFoundThreshold", settings.fuzzyFoundThreshold)
                 .param("fuzzyPool", settings.fuzzyPool)
                 .param("pool", settings.pool)
@@ -159,19 +163,20 @@ class HybridDocsSearch(
                 ORDER BY ts_rank_cd(c.tsv, q.tq) DESC
                 LIMIT :pool
             ),
-            -- Нечёткая ветка (pg_trgm): слово запроса сравнивается с lower(text) по триграммам; порог явный,
-            -- чтобы не зависеть от GUC pg_trgm.similarity_threshold. :fuzzyThreshold — порог попадания в выдачу,
+            -- Нечёткая ветка (pg_trgm): слово запроса сравнивается с lower(text) по триграммам через
+            -- word_similarity и оператор w <% lower(c.text) — он использует GIN-индекс chunks_text_lower_trgm.
+            -- Порог оператора — pg_trgm.word_similarity_threshold, выставленный в SET LOCAL выше.
             -- :fuzzyFoundThreshold — «сильное» совпадение для `found` (без опоры на вектор).
             fuzzy AS (
                 SELECT c.id AS chunk_id, row_number() OVER (ORDER BY sim DESC) AS r, sim AS strong_sim
                 FROM (
-                    SELECT c.id, max(similarity(lower(c.text), w)) AS sim
+                    SELECT c.id, max(word_similarity(w, lower(c.text))) AS sim
                     FROM chunks c
                     JOIN sections s ON s.id = c.section_id
                     JOIN documents d ON d.id = s.document_id
                     CROSS JOIN unnest(:words::text[]) AS w
                     WHERE :hasWords AND d.status = 'active' AND d.access = ANY(:access)
-                      AND similarity(lower(c.text), w) >= :fuzzyThreshold
+                      AND w <% lower(c.text)
                     GROUP BY c.id
                 ) c
                 ORDER BY sim DESC
