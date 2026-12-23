@@ -48,7 +48,7 @@ data class RagProperties(
         val pool: Int = 30,
         /** k в RRF: 1 / (k + место). */
         val rrfK: Int = 60,
-        /** Текст раздела в ответе обрезается до этой длины. */
+        /** Текст найденного куска в ответе обрезается до этой длины. */
         val maxSectionChars: Int = 3000,
         /** Ширина поиска по HNSW-индексу (hnsw.ef_search): больше — точнее и медленнее. */
         val efSearch: Int = 60,

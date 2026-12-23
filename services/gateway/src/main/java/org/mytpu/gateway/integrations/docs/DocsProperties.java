@@ -19,9 +19,9 @@ public record DocsProperties(String url, Duration connectTimeout, Duration readT
                              Integer defaultLimit, Integer summaryExcerpt, Integer dataExcerpt) {
 
     public DocsProperties {
-        defaultLimit = defaultLimit == null ? 3 : defaultLimit;
+        defaultLimit = defaultLimit == null ? 5 : defaultLimit;
         summaryExcerpt = summaryExcerpt == null ? 300 : summaryExcerpt;
-        dataExcerpt = dataExcerpt == null ? 800 : dataExcerpt;
+        dataExcerpt = dataExcerpt == null ? 2000 : dataExcerpt;
         url = url == null ? "http://rag:8080" : url;
         connectTimeout = connectTimeout == null ? Duration.ofSeconds(2) : connectTimeout;
         readTimeout = readTimeout == null ? Duration.ofSeconds(5) : readTimeout;

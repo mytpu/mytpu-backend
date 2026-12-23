@@ -74,6 +74,7 @@ class HybridDocsSearch(
             jdbc.sql(sql)
                 .param("vec", vector)
                 .param("tsq", tsQuery ?: "")
+                .param("rawQuery", text)
                 .param("hasText", tsQuery != null)
                 .param("words", words.toTypedArray())
                 .param("hasWords", words.isNotEmpty())
@@ -91,7 +92,7 @@ class HybridDocsSearch(
                         title = rs.getString("title"),
                         url = rs.getString("url"),
                         path = rs.getString("path"),
-                        text = rs.getString("section_text"),
+                        chunkText = rs.getString("chunk_text"),
                         updatedAt = rs.getTimestamp("updated_at").toInstant(),
                     )
                 }.list()
@@ -100,12 +101,12 @@ class HybridDocsSearch(
         val similarities = rows.mapNotNull { it.distance }.map { 1.0 - it }.sortedDescending()
         val best = similarities.firstOrNull()
         val margin = if (similarities.isEmpty()) 0.0 else best!! - similarities[minOf(MARGIN_RANK, similarities.size - 1)]
-        // «Нашлось ли» — только по порогам векторного сходства: точное или нечёткое текстовое совпадение
-        // само по себе даёт слишком много ложных «нашёл» (замер 23.12: 8 из 9 безответных вопросов).
+        // «Нашлось ли» — по порогам вектора. Точная лексическая ветка (lex) и нечёткая (fuzzy) только
+        // добавляют кандидатов в RRF: сами по себе они дают ложные «нашёл» (замер 23.12: 8 из 9 безответных).
         val found = best != null &&
             (best >= settings.minSimilarity || (best >= settings.softSimilarity && margin >= settings.minMargin))
-        val hits = if (!found) emptyList() else rows.distinctBy { it.sectionId }.take(limit).mapIndexed { i, row ->
-            DocHit(i + 1, row.title, row.url, row.path, row.text.take(settings.maxSectionChars), row.updatedAt)
+        val hits = if (!found) emptyList() else rows.take(limit).mapIndexed { i, row ->
+            DocHit(i + 1, row.title, row.url, row.path, row.chunkText.take(settings.maxSectionChars), row.updatedAt)
         }
         val candidates = rows.mapIndexed { i, row ->
             Candidate(i + 1, row.sectionId, row.chunkId, row.title, row.path, row.distance?.let { 1.0 - it }, row.inText, row.rrf)
@@ -122,7 +123,7 @@ class HybridDocsSearch(
         val title: String,
         val url: String,
         val path: String,
-        val text: String,
+        val chunkText: String,
         val updatedAt: java.time.Instant,
     )
 
@@ -137,6 +138,9 @@ class HybridDocsSearch(
         val SEARCH_SQL = """
             WITH q AS (
                 SELECT CASE WHEN :hasText THEN to_tsquery('russian', :tsq) END AS tq
+            ),
+            q2 AS (
+                SELECT plainto_tsquery('russian', :rawQuery) AS tq
             ),
             vec AS (
                 SELECT e.chunk_id, (e.embedding::halfvec({dims})) <=> CAST(:vec AS halfvec({dims})) AS dist
@@ -158,6 +162,17 @@ class HybridDocsSearch(
                 JOIN documents d ON d.id = s.document_id, q
                 WHERE q.tq IS NOT NULL AND c.tsv @@ q.tq AND d.status = 'active' AND d.access = ANY(:access)
                 ORDER BY ts_rank_cd(c.tsv, q.tq) DESC
+                LIMIT :pool
+            ),
+            -- Точное совпадение всех слов запроса после стемминга (AND): добавляет кандидатов в RRF,
+            -- но само по себе не включает found.
+            lex AS (
+                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q2.tq) DESC) AS r
+                FROM chunks c
+                JOIN sections s ON s.id = c.section_id
+                JOIN documents d ON d.id = s.document_id, q2
+                WHERE q2.tq <> ''::tsquery AND c.tsv @@ q2.tq AND d.status = 'active' AND d.access = ANY(:access)
+                ORDER BY ts_rank_cd(c.tsv, q2.tq) DESC
                 LIMIT :pool
             ),
             -- Нечёткая ветка (pg_trgm): слово запроса сравнивается с lower(text) по триграммам через
@@ -183,6 +198,8 @@ class HybridDocsSearch(
                     SELECT chunk_id, r FROM txt
                     UNION ALL
                     SELECT chunk_id, r FROM fuzzy
+                    UNION ALL
+                    SELECT chunk_id, r FROM lex
                 ) matched
                 GROUP BY chunk_id
             ),
@@ -195,7 +212,8 @@ class HybridDocsSearch(
                 ) u
                 GROUP BY chunk_id
             )
-            SELECT c.id AS chunk_id, f.score, s.id AS section_id, f.dist, f.in_txt, d.title, d.url, s.path, s.text AS section_text, d.updated_at
+            SELECT c.id AS chunk_id, f.score, s.id AS section_id, f.dist, f.in_txt,
+                   c.text AS chunk_text, d.title, d.url, s.path, d.updated_at
             FROM fused f
             JOIN chunks c ON c.id = f.chunk_id
             JOIN sections s ON s.id = c.section_id

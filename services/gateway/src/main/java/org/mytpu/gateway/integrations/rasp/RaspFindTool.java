@@ -55,7 +55,8 @@ public class RaspFindTool implements Tool<RaspFindTool.Input, RaspFindTool.Answe
                         .startsWith(query.toLowerCase(java.util.Locale.ROOT))))
                 .toList();
         if (found.isEmpty()) {
-            return ToolResult.ok(new ToolAnswer<>(messages.text("rasp.find_empty", query),
+            String page = publicUrl.endsWith("/") ? publicUrl : publicUrl + "/";
+            return ToolResult.ok(new ToolAnswer<>(messages.text("rasp.find_empty", query, page),
                     new Answer(0, List.of()), messages.text("rasp.find_empty.hint")));
         }
         List<Item> items = found.stream().limit(MAX_ITEMS)
