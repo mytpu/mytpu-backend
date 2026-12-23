@@ -491,17 +491,20 @@ class TpuAcademicClient {
         return values;
     }
 
-    /** Группа для запасного списка: в /auth/user её нет, но события /rasp/event приносят gruppa[].title. */
+    /** Группа для запасного списка: в /auth/user её нет; берём название своей группы из info-study. */
     private String scheduleRequest(JsonNode profile, JsonNode liveItems, String token, long deadline) {
         String configured = contract.scheduleRequest(profile);
         if (configured != null) return configured;
         StudyIds ids = studyIds(token, profile, deadline);
         // Преподавателю группу не подставляем: его расписание не равно расписанию группы из события.
         if (ids.studentId() == null || ids.semester() == null) return null;
+        String title = contract.groupTitle(ids.source());
+        if (title != null) return title;
+        // Если в info-study названия нет — первая группа из событий (старое поведение).
         for (JsonNode item : liveItems) {
             for (JsonNode group : item.path("gruppa")) {
-                String title = group.path("title").asText("").strip();
-                if (!title.isBlank() && title.length() <= 128) return title;
+                String eventTitle = group.path("title").asText("").strip();
+                if (!eventTitle.isBlank() && eventTitle.length() <= 128) return eventTitle;
             }
         }
         return null;

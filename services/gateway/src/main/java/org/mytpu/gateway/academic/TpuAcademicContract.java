@@ -41,6 +41,7 @@ final class TpuAcademicContract {
     private final Map<String, Selector> scheduleSelectors;
     private final JsonPointer planIdPointer;
     private final JsonPointer groupIdPointer;
+    private final JsonPointer groupTitlePointer;
 
     private record Selector(JsonPointer pointer, List<String> segments) {
         boolean wildcard() {
@@ -74,6 +75,9 @@ final class TpuAcademicContract {
             var configuredGroupId = optionalPointer(profile, "groupId");
             this.groupIdPointer = configuredGroupId != null
                     ? configuredGroupId : JsonPointer.compile("/data/studies/0/gruppa/id");
+            var configuredGroupTitle = optionalPointer(profile, "groupTitle");
+            this.groupTitlePointer = configuredGroupTitle != null
+                    ? configuredGroupTitle : JsonPointer.compile("/data/studies/0/gruppa/title");
             pointer(scheduleSection, "items");
             var configuredListItems = optionalPointer(scheduleSection, "listItems");
             this.scheduleListItems = configuredListItems != null
@@ -157,6 +161,15 @@ final class TpuAcademicContract {
 
     String scheduleRequest(JsonNode profile) {
         return optionalProfileValue(profile, "scheduleRequest");
+    }
+
+    /** Название группы студента из info-study (например, 8К53Т) — фильтр request для расписания. */
+    String groupTitle(JsonNode source) {
+        var value = source.at(groupTitlePointer);
+        if (value.isMissingNode() || value.isNull()) return null;
+        String text = value.isString() || value.isIntegralNumber() ? value.asText() : "";
+        if (text.length() > 128) throw AcademicJsonTransport.unavailable();
+        return text.isBlank() ? null : text;
     }
 
     JsonNode items(String resource, JsonNode response) {
