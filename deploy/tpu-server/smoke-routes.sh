@@ -112,6 +112,12 @@ expect_contains() {
         *) echo "FAIL: $1 — в ответе нет «$2» (получено «$3»)" >&2; FAILS=$((FAILS + 1)) ;;
     esac
 }
+expect_not_contains() {
+    case "$3" in
+        *"$2"*) echo "FAIL: $1 — в ответе есть запрещённое «$2»" >&2; FAILS=$((FAILS + 1)) ;;
+        *) echo "ok: $1" ;;
+    esac
+}
 
 start_caddy() { # start_caddy <конфиг> → pid
     "$CADDY" run --config "$1" --adapter caddyfile >/dev/null 2>"$WORK/caddy.err" &
@@ -198,6 +204,9 @@ B="http://127.0.0.1:$PORT"
 
 expect "GET /console/ — 200" "200" "$(status "$B/console/")"
 expect_contains "GET /console/ — base href" '<base href="/console/' "$(body "$B/console/")"
+# CSP консоли script-src 'self' блокирует inline-загрузчик critical CSS (Beasties): без его отключения
+# styles-*.css остаётся media=print и тёмные токены темы не применяются
+expect_not_contains "GET /console/ — нет inline-загрузчика critical CSS" 'data-beasties-media' "$(body "$B/console/")"
 expect_contains "GET /console/ — CSP" "default-src 'self'" "$(header "$B/console/" Content-Security-Policy)"
 expect_contains "GET /console/ — X-Frame-Options" 'DENY' "$(header "$B/console/" X-Frame-Options)"
 expect_contains "GET /console/ — Referrer-Policy" 'strict-origin-when-cross-origin' "$(header "$B/console/" Referrer-Policy)"
