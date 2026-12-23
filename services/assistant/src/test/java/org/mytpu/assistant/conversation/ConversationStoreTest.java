@@ -81,6 +81,15 @@ class ConversationStoreTest {
     }
 
     @Test
+    @DisplayName("Пустое значение слота удаляет его из контекста")
+    void shouldRemoveSlotOnBlankValue() {
+        ConversationState state = ConversationState.empty().withSlots(Map.of("await", "schedule"));
+        ConversationState cleared = state.withSlots(Map.of("await", ""));
+
+        assertFalse(cleared.slots().containsKey("await"));
+    }
+
+    @Test
     @DisplayName("Срок жизни: 30 минут без обращений")
     void shouldExpireAfterThirtyMinutesOfInactivity() {
         AtomicLong fakeNanos = new AtomicLong(0);

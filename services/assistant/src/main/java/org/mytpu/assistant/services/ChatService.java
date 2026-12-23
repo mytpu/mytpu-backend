@@ -1,6 +1,7 @@
 package org.mytpu.assistant.services;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import org.mytpu.assistant.errors.ChatException;
 import org.mytpu.assistant.llm.ModelPath;
 import org.mytpu.assistant.llm.TokenUsage;
 import org.mytpu.assistant.normalize.QueryNormalizer;
+import org.mytpu.assistant.router.Intent;
 import org.mytpu.assistant.router.IntentRouter;
 import org.mytpu.assistant.router.Route;
 import org.mytpu.assistant.tools.DirectAnswerer;
@@ -193,8 +195,13 @@ public class ChatService {
     }
 
     private void save(Turn turn, String answer) {
+        Map<String, String> slots = new HashMap<>(turn.route().slots());
+        if (turn.route().intent() != Intent.CLARIFY) {
+            // Уточняющий вопрос ждёт ответа только на следующем ходу.
+            slots.put("await", "");
+        }
         conversationStore.append(turn.conversation(), state -> state
-                .withSlots(turn.route().slots())
+                .withSlots(slots)
                 .withMessage("user", turn.message())
                 .withMessage("assistant", answer));
         if (turn.conversation().owner() == null) {
