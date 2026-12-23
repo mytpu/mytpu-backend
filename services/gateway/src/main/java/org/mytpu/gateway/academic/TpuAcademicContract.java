@@ -33,6 +33,7 @@ final class TpuAcademicContract {
     private final JsonNode config;
     private final String studyInfoPath;
     private final String schedulePath;
+    private final JsonPointer scheduleListItems;
     private final String gradesMode;
     private final String attendanceMode;
     private final String absencesMode;
@@ -74,6 +75,9 @@ final class TpuAcademicContract {
             this.groupIdPointer = configuredGroupId != null
                     ? configuredGroupId : JsonPointer.compile("/data/studies/0/gruppa/id");
             pointer(scheduleSection, "items");
+            var configuredListItems = optionalPointer(scheduleSection, "listItems");
+            this.scheduleListItems = configuredListItems != null
+                    ? configuredListItems : JsonPointer.compile("/data");
             this.scheduleSelectors = scheduleSelectors(scheduleSection.path("fields"), schedulePath);
 
             var gradesSection = this.config.path("grades");
@@ -160,6 +164,21 @@ final class TpuAcademicContract {
     }
 
     JsonNode items(String resource, JsonNode response, Map<String, String> planKinds, String currentSemester) {
+        return items(resource, response, planKinds, currentSemester, null);
+    }
+
+    /** Список занятий запасного /client/rasp/event/list: его массив лежит в другом селекторе, чем у /rasp/event. */
+    JsonNode scheduleListItems(JsonNode response) {
+        return items("schedule", response, Map.of(), null, scheduleListItems);
+    }
+
+    /** Сырой массив расписания — даты занятий нужны до проекции, где остаётся только день недели и время. */
+    JsonNode scheduleItems(JsonNode response) {
+        return response.at(pointer(config.path("schedule"), "items"));
+    }
+
+    private JsonNode items(String resource, JsonNode response, Map<String, String> planKinds, String currentSemester,
+                           JsonPointer itemsPointer) {
         var section = config.path(resource);
         if ("attendance".equals(resource) && "empty".equals(attendanceMode)) {
             return JsonNodeFactory.instance.arrayNode();
@@ -167,7 +186,7 @@ final class TpuAcademicContract {
         if ("absences".equals(resource) && "empty".equals(absencesMode)) {
             return JsonNodeFactory.instance.arrayNode();
         }
-        var items = response.at(pointer(section, "items"));
+        var items = response.at(itemsPointer != null ? itemsPointer : pointer(section, "items"));
         if (!items.isArray() || items.size() > 1500) throw AcademicJsonTransport.unavailable();
         if ("grades".equals(resource) && "tpu_checkpoints".equals(gradesMode)) {
             return checkpointGrades(section, items, planKinds);

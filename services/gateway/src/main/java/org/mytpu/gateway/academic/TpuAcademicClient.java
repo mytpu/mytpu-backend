@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.github.benmanes.caffeine.cache.Cache;
@@ -321,6 +322,56 @@ class TpuAcademicClient {
         }
     }
 
+    /** Один запрос расписания; при request/sig (список группы) — короткий кэш на всю группу. */
+    private JsonNode fetchSchedule(String path, String token, Map<String, String> parameters, long deadline) {
+        return fetchSchedule(path, token, parameters, deadline, response -> contract.items("schedule", response));
+    }
+
+    private JsonNode fetchSchedule(String path, String token, Map<String, String> parameters, long deadline,
+                                   Function<JsonNode, JsonNode> parse) {
+        String filter = parameters.get("request");
+        if (filter == null || filter.isBlank()) {
+            return parse.apply(get(path, token, parameters, deadline));
+        }
+        String cacheKey = path + '|' + parameters.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> entry.getKey() + '=' + entry.getValue())
+                .collect(Collectors.joining("&"));
+        return scheduleCache.get(cacheKey,
+                ignored -> parse.apply(get(path, token, parameters, deadline)));
+    }
+
+    /** Запасной путь расписания выбранной недели: /client/rasp/event/list + request/sig, если контракт его даёт. */
+    private JsonNode fallbackScheduleList(String token, JsonNode profile, LocalDate monday, long deadline) {
+        var listParameters = schedule(profile, monday);
+        if (!listParameters.containsKey("sig")) {
+            return null;
+        }
+        try {
+            return fetchSchedule(SCHEDULE_LIST_PATH, token, listParameters, deadline,
+                    contract::scheduleListItems);
+        } catch (RuntimeException failure) {
+            log.warn("Расписание: запасной не загружен: {}", failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Есть ли в сырой выдаче хотя бы одно событие недели monday..monday+6 (до проекции, где даты теряются). */
+    private static boolean scheduleMatchesWeek(JsonNode items, LocalDate monday) {
+        LocalDate end = monday.plusDays(6);
+        for (JsonNode item : items) {
+            try {
+                LocalDate date = java.time.LocalDateTime.parse(item.path("start").asText().replace(' ', 'T')).toLocalDate();
+                if (!date.isBefore(monday) && !date.isAfter(end)) {
+                    return true;
+                }
+            } catch (RuntimeException ignored) {
+                // строка без даты не должна ломать проверку — идём дальше
+            }
+        }
+        return false;
+    }
+
     private JsonNode fetchResource(String resource, String owner, String token, JsonNode profile,
                                    LocalDate requestedWeek, long deadline) {
         if ("schedule".equals(resource)) {
@@ -328,21 +379,29 @@ class TpuAcademicClient {
             LocalDate monday = requestedWeek != null ? requestedWeek
                     : LocalDate.now(clock).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             var parameters = requestedWeek == null && !SCHEDULE_LIST_PATH.equals(path)
-                    ? Map.<String, String>of() : schedule(profile, monday);
+                    ? Map.<String, String>of()
+                    : SCHEDULE_LIST_PATH.equals(path) ? schedule(profile, monday) : scheduleDates(monday);
             if (SCHEDULE_LIST_PATH.equals(path) && !parameters.containsKey("sig")) {
                 log.warn("Расписание: {} требует request/sig, но scheduleRequest в контракте не задан", path);
                 throw AcademicJsonTransport.unavailable();
             }
-            String filter = parameters.get("request");
-            if (filter == null || filter.isBlank()) {
-                return contract.items("schedule", get(path, token, parameters, deadline));
+            JsonNode items;
+            if (!SCHEDULE_LIST_PATH.equals(path) && requestedWeek != null) {
+                JsonNode response = get(path, token, parameters, deadline);
+                // Живой /rasp/event на даты не всегда отвечает: события другой недели или пусто.
+                // Если в контракте есть scheduleRequest, один раз пробуем /client/rasp/event/list (request+sig).
+                if (!scheduleMatchesWeek(contract.scheduleItems(response), monday)) {
+                    JsonNode fallback = fallbackScheduleList(token, profile, monday, deadline);
+                    if (fallback != null) {
+                        log.warn("Расписание: {} не учёл неделю, использован {}", path, SCHEDULE_LIST_PATH);
+                        return fallback;
+                    }
+                }
+                items = contract.items("schedule", response);
+            } else {
+                items = fetchSchedule(path, token, parameters, deadline);
             }
-            String cacheKey = path + '|' + parameters.entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .map(entry -> entry.getKey() + '=' + entry.getValue())
-                    .collect(Collectors.joining("&"));
-            return scheduleCache.get(cacheKey,
-                    ignored -> contract.items("schedule", get(path, token, parameters, deadline)));
+            return items;
         }
         StudyIds ids = studyIds(token, profile, deadline);
         if (ids.studentId() == null || ids.semester() == null) {
@@ -410,14 +469,20 @@ class TpuAcademicClient {
     }
 
     private Map<String, String> schedule(JsonNode profile, LocalDate monday) {
-        var values = new HashMap<String, String>();
-        values.put("date_start", monday + " 00:00:00");
-        values.put("date_end", monday.plusDays(6) + " 23:59:59");
+        var values = scheduleDates(monday);
         String request = contract.scheduleRequest(profile);
         if (request != null) {
             values.put("request", request);
             values.put("sig", signature(values, signingKey));
         }
+        return values;
+    }
+
+    /** Диапазон выбранной недели для /rasp/event: без request/sig — их понимает только список. */
+    private static Map<String, String> scheduleDates(LocalDate monday) {
+        var values = new HashMap<String, String>();
+        values.put("date_start", monday + " 00:00:00");
+        values.put("date_end", monday.plusDays(6) + " 23:59:59");
         return values;
     }
 
