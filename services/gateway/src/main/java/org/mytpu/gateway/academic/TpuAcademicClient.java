@@ -390,11 +390,17 @@ class TpuAcademicClient {
                 JsonNode response = get(path, token, parameters, deadline);
                 // Живой /rasp/event на даты не всегда отвечает: события другой недели или пусто.
                 // Если в контракте есть scheduleRequest, один раз пробуем /client/rasp/event/list (request+sig).
-                if (!scheduleMatchesWeek(contract.scheduleItems(response), monday)) {
+                JsonNode liveItems = contract.scheduleItems(response);
+                if (!scheduleMatchesWeek(liveItems, monday)) {
                     JsonNode fallback = fallbackScheduleList(token, profile, monday, deadline);
                     if (fallback != null) {
                         log.warn("Расписание: {} не учёл неделю, использован {}", path, SCHEDULE_LIST_PATH);
                         return fallback;
+                    }
+                    // Пустой список и чужая неделя — разные вещи: чужую неделю не отдаём молча.
+                    if (!liveItems.isEmpty()) {
+                        log.warn("Расписание: {} вернул чужую неделю, запасной путь недоступен", path);
+                        throw AcademicJsonTransport.unavailable();
                     }
                 }
                 items = contract.items("schedule", response);

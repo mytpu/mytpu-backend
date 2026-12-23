@@ -17,14 +17,14 @@
 - [x] Полнотекстовая ветка: точное `tsv @@ to_tsquery` **или** нечёткое совпадение слова с куском текста
       (`word_similarity(word, text_lower) ≥ 0.45` через оператор `w <% lower(c.text)` и
       `SET LOCAL pg_trgm.word_similarity_threshold`), нечёткая часть ограничена `:fuzzyPool`.
-- [x] `found` считается по вектору **или** по сильному текстовому совпадению (точное `tsv @@` или
-      `word_similarity ≥ 0.60`): опечатка без векторного сходства всё равно даёт «нашлось».
+- [x] `found` считается только по порогам векторного сходства: текстовые ветки (`tsv @@` и `word_similarity`)
+      возвращают кандидатов, но не принуждают «нашлось» (исправлено 23.12 после замера: 8 ложных «нашёл» из 46).
 - [x] Отбор пула учитывает фильтр `d.status='active' AND d.access = ANY(:access)` и в нечёткой ветке.
 - [x] Пороги вектора (`minSimilarity`, `softSimilarity`, `minMargin`) не меняются; `trgm` включён
       настройкой `mytpu.rag.search.fuzzy-enabled` (по умолчанию `true`) и порогами в `search.*`.
 - [x] Тесты: `QueryTextTest` (слова ≥3 букв, 2-буквенные — только как точный префикс),
-      `HybridDocsSearchTest` (SQL содержит trgm-ветку и фильтр доступа; `found` по тексту без вектора;
-      без `pg_trgm`/без слов запрос не ломается).
+      `HybridDocsSearchTest` (SQL содержит trgm-ветку и фильтр доступа; текстовые ветки не задают `found`;
+      `txt_all` дедуплицирует `chunk_id`; без `pg_trgm`/без слов запрос не ломается).
 
 ## Не входит
 
@@ -68,3 +68,4 @@
 ## Ход работ
 
 - 2026-12-23 — спецификация написана; код реализован по «ок» владельца: `V5__trgm.sql`, `01-databases.sh`, `QueryText` (`orTsQuery` с `:*` для 2-буквенных, `fuzzyWords`), `HybridDocsSearch` (fuzzy-ветка с порогом similarity, `strong_txt` для `found`), настройки `RagProperties.Search` (`fuzzyEnabled`/`fuzzyThreshold`/`fuzzyFoundThreshold`/`fuzzyPool`). Компиляция `QueryText`/`HybridDocsSearch` (kotlinc 2.3.21, JDK 25) и тесты `QueryTextTest` (4/4), `HybridDocsSearchTest` (3/3) пройдены вручную через JUnit Launcher; полный `mvn test` и eval на корпусе — на ПК с Maven/БД.
+- 2026-12-23 (вечер) — по замеру eval (hit@3 0.76→0.70, ложные «нашлось» 0→8 из 46) текстовые ветки больше не влияют на `found`: `strong_txt` и `fuzzyFoundThreshold` убраны, `found` — только векторные пороги; `txt_all` дедуплицирует `chunk_id` через `GROUP BY` (один RRF-балл на кусок); fuzzy переведена на `word_similarity`/`<%` (PR #79). Переиндексация не нужна.

@@ -29,7 +29,6 @@ class HybridDocsSearchTest {
         assertThat(sql).contains("w <% lower(c.text)");
         assertThat(sql).doesNotContain("similarity(lower(c.text), w)");
         assertThat(sql).contains("unnest(:words::text[])");
-        assertThat(sql).contains(":fuzzyFoundThreshold");
         assertThat(sql).contains(":fuzzyPool");
         assertThat(sql).contains(":hasWords");
 
@@ -41,10 +40,16 @@ class HybridDocsSearchTest {
     }
 
     @Test
-    void foundUsesStrongTextMatch() throws Exception {
+    void textBranchesDoNotForceFoundAndAreDeduplicated() throws Exception {
         String sql = searchSql();
-        assertThat(sql).contains("strong_txt");
-        assertThat(sql).contains("bool_or(strong)");
+        assertThat(sql).doesNotContain("strong_txt");
+        assertThat(sql).doesNotContain("AS strong");
+        assertThat(sql).doesNotContain(":fuzzyFoundThreshold");
+        // один chunk_id, попавший и в txt, и в fuzzy, получает RRF один раз
+        int allStart = sql.indexOf("txt_all AS (");
+        int fusedStart = sql.indexOf("fused AS (");
+        assertThat(sql.substring(allStart, fusedStart)).contains("GROUP BY chunk_id");
+        assertThat(sql.substring(allStart, fusedStart)).contains("UNION ALL");
     }
 
     @Test
@@ -53,9 +58,8 @@ class HybridDocsSearchTest {
                 .getDeclaredConstructor().newInstance();
         Method fuzzyEnabled = search.getClass().getMethod("getFuzzyEnabled");
         Method threshold = search.getClass().getMethod("getFuzzyThreshold");
-        Method foundThreshold = search.getClass().getMethod("getFuzzyFoundThreshold");
         assertThat(fuzzyEnabled.invoke(search)).isEqualTo(true);
         assertThat(threshold.invoke(search)).isEqualTo(0.45);
-        assertThat(foundThreshold.invoke(search)).isEqualTo(0.6);
+        assertThat(search.getClass().getMethod("getFuzzyPool").invoke(search)).isEqualTo(60);
     }
 }

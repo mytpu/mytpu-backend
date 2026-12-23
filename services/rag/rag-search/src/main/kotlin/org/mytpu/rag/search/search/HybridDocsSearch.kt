@@ -77,7 +77,6 @@ class HybridDocsSearch(
                 .param("hasText", tsQuery != null)
                 .param("words", words.toTypedArray())
                 .param("hasWords", words.isNotEmpty())
-                .param("fuzzyFoundThreshold", settings.fuzzyFoundThreshold)
                 .param("fuzzyPool", settings.fuzzyPool)
                 .param("pool", settings.pool)
                 .param("k", settings.rrfK)
@@ -89,7 +88,6 @@ class HybridDocsSearch(
                         sectionId = rs.getString("section_id"),
                         distance = rs.getObject("dist") as Double?,
                         inText = rs.getBoolean("in_txt"),
-                        strongText = rs.getBoolean("strong_txt"),
                         title = rs.getString("title"),
                         url = rs.getString("url"),
                         path = rs.getString("path"),
@@ -102,9 +100,10 @@ class HybridDocsSearch(
         val similarities = rows.mapNotNull { it.distance }.map { 1.0 - it }.sortedDescending()
         val best = similarities.firstOrNull()
         val margin = if (similarities.isEmpty()) 0.0 else best!! - similarities[minOf(MARGIN_RANK, similarities.size - 1)]
-        val found = (best != null &&
-            (best >= settings.minSimilarity || (best >= settings.softSimilarity && margin >= settings.minMargin))) ||
-            rows.any { it.strongText }
+        // «Нашлось ли» — только по порогам векторного сходства: точное или нечёткое текстовое совпадение
+        // само по себе даёт слишком много ложных «нашёл» (замер 23.12: 8 из 9 безответных вопросов).
+        val found = best != null &&
+            (best >= settings.minSimilarity || (best >= settings.softSimilarity && margin >= settings.minMargin))
         val hits = if (!found) emptyList() else rows.distinctBy { it.sectionId }.take(limit).mapIndexed { i, row ->
             DocHit(i + 1, row.title, row.url, row.path, row.text.take(settings.maxSectionChars), row.updatedAt)
         }
@@ -120,7 +119,6 @@ class HybridDocsSearch(
         val sectionId: String,
         val distance: Double?,
         val inText: Boolean,
-        val strongText: Boolean,
         val title: String,
         val url: String,
         val path: String,
@@ -154,8 +152,7 @@ class HybridDocsSearch(
                 SELECT chunk_id, dist, row_number() OVER (ORDER BY dist) AS r FROM vec
             ),
             txt AS (
-                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tq) DESC) AS r,
-                       true AS strong
+                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY ts_rank_cd(c.tsv, q.tq) DESC) AS r
                 FROM chunks c
                 JOIN sections s ON s.id = c.section_id
                 JOIN documents d ON d.id = s.document_id, q
@@ -166,9 +163,8 @@ class HybridDocsSearch(
             -- Нечёткая ветка (pg_trgm): слово запроса сравнивается с lower(text) по триграммам через
             -- word_similarity и оператор w <% lower(c.text) — он использует GIN-индекс chunks_text_lower_trgm.
             -- Порог оператора — pg_trgm.word_similarity_threshold, выставленный в SET LOCAL выше.
-            -- :fuzzyFoundThreshold — «сильное» совпадение для `found` (без опоры на вектор).
             fuzzy AS (
-                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY sim DESC) AS r, sim AS strong_sim
+                SELECT c.id AS chunk_id, row_number() OVER (ORDER BY sim DESC) AS r
                 FROM (
                     SELECT c.id, max(word_similarity(w, lower(c.text))) AS sim
                     FROM chunks c
@@ -183,21 +179,23 @@ class HybridDocsSearch(
                 LIMIT :fuzzyPool
             ),
             txt_all AS (
-                SELECT chunk_id, r, strong AS strong_sim FROM txt
-                UNION ALL
-                SELECT chunk_id, r, (strong_sim >= :fuzzyFoundThreshold) AS strong_sim FROM fuzzy
+                SELECT chunk_id, min(r) AS r FROM (
+                    SELECT chunk_id, r FROM txt
+                    UNION ALL
+                    SELECT chunk_id, r FROM fuzzy
+                ) matched
+                GROUP BY chunk_id
             ),
             fused AS (
-                SELECT chunk_id, sum(score) AS score, min(dist) AS dist,
-                       bool_or(in_txt) AS in_txt, bool_or(strong) AS strong_txt
+                SELECT chunk_id, sum(score) AS score, min(dist) AS dist, bool_or(in_txt) AS in_txt
                 FROM (
-                    SELECT chunk_id, 1.0 / (:k + r) AS score, dist, false AS in_txt, false AS strong FROM vec_ranked
+                    SELECT chunk_id, 1.0 / (:k + r) AS score, dist, false AS in_txt FROM vec_ranked
                     UNION ALL
-                    SELECT chunk_id, 1.0 / (:k + r) AS score, NULL::float8 AS dist, true AS in_txt, strong_sim AS strong FROM txt_all
+                    SELECT chunk_id, 1.0 / (:k + r) AS score, NULL::float8 AS dist, true AS in_txt FROM txt_all
                 ) u
                 GROUP BY chunk_id
             )
-            SELECT c.id AS chunk_id, f.score, s.id AS section_id, f.dist, f.in_txt, f.strong_txt, d.title, d.url, s.path, s.text AS section_text, d.updated_at
+            SELECT c.id AS chunk_id, f.score, s.id AS section_id, f.dist, f.in_txt, d.title, d.url, s.path, s.text AS section_text, d.updated_at
             FROM fused f
             JOIN chunks c ON c.id = f.chunk_id
             JOIN sections s ON s.id = c.section_id
