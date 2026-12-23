@@ -341,9 +341,10 @@ class TpuAcademicClient {
                 ignored -> parse.apply(get(path, token, parameters, deadline)));
     }
 
-    /** Запасной путь расписания выбранной недели: /client/rasp/event/list + request/sig, если контракт его даёт. */
-    private JsonNode fallbackScheduleList(String token, JsonNode profile, LocalDate monday, long deadline) {
-        var listParameters = schedule(profile, monday);
+    /** Запасной путь расписания выбранной недели: /client/rasp/event/list + request/sig. */
+    private JsonNode fallbackScheduleList(String token, JsonNode profile, LocalDate monday, String request,
+                                          long deadline) {
+        var listParameters = schedule(profile, monday, request);
         if (!listParameters.containsKey("sig")) {
             return null;
         }
@@ -392,7 +393,8 @@ class TpuAcademicClient {
                 // Если в контракте есть scheduleRequest, один раз пробуем /client/rasp/event/list (request+sig).
                 JsonNode liveItems = contract.scheduleItems(response);
                 if (!scheduleMatchesWeek(liveItems, monday)) {
-                    JsonNode fallback = fallbackScheduleList(token, profile, monday, deadline);
+                    JsonNode fallback = fallbackScheduleList(token, profile, monday,
+                            scheduleRequest(profile, liveItems), deadline);
                     if (fallback != null) {
                         log.warn("Расписание: {} не учёл неделю, использован {}", path, SCHEDULE_LIST_PATH);
                         return fallback;
@@ -475,13 +477,31 @@ class TpuAcademicClient {
     }
 
     private Map<String, String> schedule(JsonNode profile, LocalDate monday) {
+        return schedule(profile, monday, null);
+    }
+
+    private Map<String, String> schedule(JsonNode profile, LocalDate monday, String fallbackRequest) {
         var values = scheduleDates(monday);
         String request = contract.scheduleRequest(profile);
+        if (request == null) request = fallbackRequest;
         if (request != null) {
             values.put("request", request);
             values.put("sig", signature(values, signingKey));
         }
         return values;
+    }
+
+    /** Группа для запасного списка: в /auth/user её нет, но события /rasp/event приносят gruppa[].title. */
+    private String scheduleRequest(JsonNode profile, JsonNode liveItems) {
+        String configured = contract.scheduleRequest(profile);
+        if (configured != null) return configured;
+        for (JsonNode item : liveItems) {
+            for (JsonNode group : item.path("gruppa")) {
+                String title = group.path("title").asText("").strip();
+                if (!title.isBlank() && title.length() <= 128) return title;
+            }
+        }
+        return null;
     }
 
     /** Диапазон выбранной недели для /rasp/event: без request/sig — их понимает только список. */
